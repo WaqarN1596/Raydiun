@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 struct PhoneWorkoutView: View {
     let store: PhoneWorkoutStore
@@ -17,6 +18,9 @@ struct PhoneWorkoutView: View {
     @State private var weight = ""
     @State private var unit: WeightUnit = .kg
     @State private var restSeconds = 90
+    @State private var setCommandID = UUID()
+    @State private var finishedID: UUID?
+    @State private var confirmingFinish = false
 
     var body: some View {
         NavigationStack {
@@ -26,12 +30,14 @@ struct PhoneWorkoutView: View {
                                            description: Text(error + " No changes can be saved."))
                 } else if let workout = store.active {
                     activeContent(workout)
+                } else if let finishedID, store.completed.contains(where: { $0.id == finishedID }) {
+                    PhoneWorkoutLogView(store: store, workoutID: finishedID)
                 } else {
                     startContent
                 }
             }
             .raydiunScreen()
-            .navigationTitle(store.active?.title ?? "Start Workout")
+            .navigationTitle(store.active?.title ?? (finishedID == nil ? "Start Workout" : "Workout Summary"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
@@ -80,6 +86,15 @@ struct PhoneWorkoutView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Save", action: saveSet).disabled(Int(reps) == nil)
                         }
+                    }
+                }
+            }
+            .confirmationDialog("Finish workout?", isPresented: $confirmingFinish, titleVisibility: .visible) {
+                Button("Finish and save") {
+                    guard let id = store.active?.id else { return }
+                    perform {
+                        try store.finish()
+                        finishedID = id
                     }
                 }
             }
@@ -157,13 +172,33 @@ struct PhoneWorkoutView: View {
         List {
             walkthroughGuide
             Section {
-                LabeledContent("Started", value: workout.session.startedAt.formatted(date: .abbreviated, time: .shortened))
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        workoutElapsed(workout)
+                        Spacer()
+                        Text("\(workout.confirmedSets.count) confirmed sets").foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading) {
+                        workoutElapsed(workout)
+                        Text("\(workout.confirmedSets.count) confirmed sets").foregroundStyle(.secondary)
+                    }
+                }
                 Text(workout.session.status == .paused ? "Paused" : "In progress")
+                Label("Manual tracking", systemImage: "hand.tap").font(.subheadline)
+                    .foregroundStyle(PhonePalette.action)
                 if let end = workout.restEnd {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let remaining = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
                         Text(remaining == 0 ? "Rest complete" : "Rest: \(remaining)s remaining")
-                            .monospacedDigit()
+                            .font(.title2.monospacedDigit())
+                        if remaining > 0 && workout.session.status != .paused {
+                            HStack {
+                                Button("−15s") { perform { try store.adjustRest(by: -15) } }
+                                Button("+15s") { perform { try store.adjustRest(by: 15) } }
+                                Button("Skip") { perform { try store.endRest() } }
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
                 }
                 if workout.session.status == .paused {
@@ -201,24 +236,33 @@ struct PhoneWorkoutView: View {
                 Button("Add Exercise", systemImage: "plus") { choosingExercise = true }
                     .disabled(workout.session.status == .paused)
                 Button("Finish Workout", systemImage: "checkmark") {
-                    perform { try store.finish() }
+                    confirmingFinish = true
                 }
             }
             .listRowBackground(PhonePalette.surface)
         }
     }
 
+    private func workoutElapsed(_ workout: PhoneWorkoutSummary) -> some View {
+        Text(workout.session.startedAt, style: .timer)
+            .font(.title2.bold().monospacedDigit())
+            .accessibilityLabel("Time since workout started")
+    }
+
     private func openEditor(for performanceId: UUID) {
         editingSet = nil
         reps = ""
-        weight = ""
-        unit = .kg
+        let lastWeight = store.lastWeight(for: performanceId)
+        unit = lastWeight?.displayUnit ?? .kg
+        weight = lastWeight.map { $0.value(in: unit).formatted(.number.grouping(.never)) } ?? ""
+        setCommandID = UUID()
         selectedExercise = performanceId
     }
 
     private func openEditor(for set: SetRecord) {
         selectedExercise = nil
         editingSet = set
+        setCommandID = UUID()
         reps = String(set.reps)
         unit = set.weight?.displayUnit ?? .kg
         weight = set.weight.map { String($0.value(in: unit)) } ?? ""
@@ -232,7 +276,7 @@ struct PhoneWorkoutView: View {
         let trimmed = weight.trimmingCharacters(in: .whitespacesAndNewlines)
         var amount: WorkoutWeight?
         if !trimmed.isEmpty {
-            guard let value = Double(trimmed), let valid = WorkoutWeight(value: value, unit: unit) else {
+            guard let value = try? Double(trimmed, format: .number), let valid = WorkoutWeight(value: value, unit: unit) else {
                 errorMessage = "Enter a nonnegative, finite weight."
                 return
             }
@@ -240,9 +284,10 @@ struct PhoneWorkoutView: View {
         }
         do {
             if let editingSet {
-                try store.editSet(editingSet.id, reps: count, weight: amount)
+                try store.editSet(editingSet.id, reps: count, weight: amount, commandId: setCommandID)
             } else if let selectedExercise {
-                try store.recordSet(performanceId: selectedExercise, reps: count, weight: amount)
+                try store.recordSet(performanceId: selectedExercise, reps: count, weight: amount,
+                                    restSeconds: restSeconds, commandId: setCommandID)
             }
             editingSet = nil
             selectedExercise = nil
@@ -267,96 +312,253 @@ struct PhoneWorkoutView: View {
 
 struct PhoneWorkoutLogView: View {
     let store: PhoneWorkoutStore
+    var workoutID: UUID? = nil
+    @State private var editing: SetRecord?
+
+    private var workouts: [PhoneWorkoutSummary] {
+        guard let workoutID else { return store.completed }
+        return store.completed.filter { $0.id == workoutID }
+    }
 
     var body: some View {
         Group {
             if store.loadError != nil {
                 ContentUnavailableView("Workout history unavailable", systemImage: "exclamationmark.triangle")
-            } else if store.completed.isEmpty {
+            } else if workouts.isEmpty {
                 ContentUnavailableView("No completed workouts", systemImage: "book.closed",
-                                       description: Text("Finish a manual workout to see confirmed sets here."))
+                                       description: Text("Finish a workout to see it here."))
             } else {
-                List(store.completed) { workout in
-                    Section {
-                        ForEach(workout.exercises) { exercise in
-                            if !exercise.sets.isEmpty {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(exercise.name).font(.headline)
-                                    ForEach(exercise.sets.filter(\.confirmed)) { set in
-                                        HStack {
-                                            Text("\(set.reps) reps")
-                                            Spacer()
-                                            if let weight = set.weight {
-                                                Text("\(weight.value(in: weight.displayUnit), specifier: "%.1f") \(weight.displayUnit.rawValue)")
+                List {
+                    ForEach(workouts) { workout in
+                        Section {
+                            if workout.confirmedSets.isEmpty {
+                                Text("No sets logged").foregroundStyle(.secondary)
+                            }
+                            ForEach(workout.exercises) { exercise in
+                                ForEach(exercise.sets.filter(\.confirmed)) { set in
+                                    Button {
+                                        editing = set
+                                    } label: {
+                                        LabeledContent(exercise.name) {
+                                            VStack(alignment: .trailing) {
+                                                Text("Set \(set.index) · \(set.reps) reps")
+                                                if let weight = set.weight {
+                                                    Text("\(weight.value(in: weight.displayUnit), specifier: "%.1f") \(weight.displayUnit.rawValue)")
+                                                }
                                             }
                                         }
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
                                     }
+                                    .accessibilityHint("Edit this set")
+                                    .accessibilityIdentifier("history.editSet")
                                 }
                             }
+                        } header: {
+                            VStack(alignment: .leading) {
+                                Text(workout.title)
+                                if let end = workout.session.endedAt { Text(end.formatted(date: .abbreviated, time: .shortened)) }
+                            }
                         }
-                    } header: {
-                        Text("\(workout.title) · \(workout.session.endedAt?.formatted(date: .abbreviated, time: .shortened) ?? "")")
                     }
-                    .listRowBackground(PhonePalette.surface)
                 }
             }
         }
         .raydiunScreen()
-        .navigationTitle("Training Log")
+        .navigationTitle(workoutID == nil ? "Workout History" : "Workout Summary")
+        .sheet(item: $editing) { set in
+            SavedSetEditor(store: store, set: set)
+        }
     }
 }
 
-// A workout belongs to the calendar week in which it was finished. Only effective,
-// confirmed sets in committed, finished sessions are included in these totals.
-private struct PhoneWorkoutWeek: Identifiable {
-    let id: Date
-    var workouts: Int
-    var sets: Int
+private struct SavedSetEditor: View {
+    let store: PhoneWorkoutStore
+    let set: SetRecord
+    @Environment(\.dismiss) private var dismiss
+    @State private var reps = ""
+    @State private var weight = ""
+    @State private var unit: WeightUnit = .kg
+    @State private var commandID = UUID()
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Reps", text: $reps).keyboardType(.numberPad)
+                TextField("Weight (optional)", text: $weight).keyboardType(.decimalPad)
+                Picker("Unit", selection: $unit) {
+                    Text("kg").tag(WeightUnit.kg)
+                    Text("lb").tag(WeightUnit.lb)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Correct Set")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .onAppear {
+                reps = String(set.reps)
+                unit = set.weight?.displayUnit ?? .kg
+                weight = set.weight.map { $0.value(in: unit).formatted(.number.grouping(.never)) } ?? ""
+            }
+        }
+    }
+
+    private func save() {
+        guard let count = Int(reps), (1...999).contains(count) else {
+            error = "Enter 1 to 999 reps."
+            return
+        }
+        let text = weight.trimmingCharacters(in: .whitespacesAndNewlines)
+        var amount: WorkoutWeight?
+        if !text.isEmpty {
+            guard let number = try? Double(text, format: .number),
+                  let valid = WorkoutWeight(value: number, unit: unit) else {
+                error = "Enter a nonnegative weight."
+                return
+            }
+            amount = valid
+        }
+        do {
+            try store.editSet(set.id, reps: count, weight: amount, commandId: commandID)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+struct PhoneTrainingBalance: View {
+    let store: PhoneWorkoutStore
+    let library: ExerciseLibrary
+    @Environment(\.calendar) private var calendar
+
+    private var confirmedExercises: [PhoneWorkoutExercise] {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: .now) else { return [] }
+        return store.completed.filter { $0.session.endedAt.map(week.contains) == true }.flatMap(\.exercises)
+    }
+
+    private var counts: [(key: String, value: Int)] {
+        let categories = Dictionary(uniqueKeysWithValues: (library.exercises ?? []).map { ($0.id, $0.movementCategory) })
+        var totals: [String: Int] = [:]
+        for exercise in confirmedExercises {
+            let count = exercise.sets.filter(\.confirmed).count
+            guard count > 0 else { continue }
+            let category = exercise.performance.exerciseId.flatMap { categories[$0] } ?? "Uncategorized"
+            totals[category, default: 0] += count
+        }
+        return totals.sorted { $0.key < $1.key }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Confirmed sets this week").font(.subheadline.weight(.semibold))
+            if counts.isEmpty {
+                Text("Finish a workout to see your training balance.").foregroundStyle(PhonePalette.muted)
+            } else {
+                let totalReps = confirmedExercises.flatMap(\.sets).filter(\.confirmed).reduce(0) { $0 + $1.reps }
+                LabeledContent("Total reps", value: String(totalReps))
+                    .accessibilityIdentifier("progress.totalReps")
+                ForEach(counts, id: \.key) { category in
+                    LabeledContent(category.key, value: String(category.value))
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .raydiunCard()
+    }
 }
 
 struct PhoneWorkoutProgressView: View {
     let store: PhoneWorkoutStore
+    var openedHistory: () -> Void = {}
+    @State private var library = ExerciseLibrary()
+    @State private var selectedExercise: UUID?
+    @State private var range = Period.fourWeeks
     @Environment(\.calendar) private var calendar
 
-    private var weeks: [PhoneWorkoutWeek] {
-        var totals: [Date: PhoneWorkoutWeek] = [:]
-        for workout in store.completed {
-            guard let finished = workout.session.endedAt,
-                  !workout.confirmedSets.isEmpty,
-                  let weekStart = calendar.dateInterval(of: .weekOfYear, for: finished)?.start
-            else { continue }
-            var week = totals[weekStart] ?? PhoneWorkoutWeek(id: weekStart, workouts: 0, sets: 0)
-            week.workouts += 1
-            week.sets += workout.confirmedSets.count
-            totals[weekStart] = week
+    private enum Period: String, CaseIterable {
+        case fourWeeks = "4 weeks", twelveWeeks = "12 weeks", allTime = "All time"
+        var weeks: Int? {
+            switch self {
+            case .fourWeeks: 4
+            case .twelveWeeks: 12
+            case .allTime: nil
+            }
         }
-        return totals.values.sorted { $0.id > $1.id }
+    }
+
+    private struct StrengthPoint: Identifiable {
+        let id: UUID
+        let date: Date
+        let load: Double
+    }
+
+    private var strengthExercises: [(id: UUID, name: String)] {
+        var names: [UUID: String] = [:]
+        for exercise in store.completed.flatMap(\.exercises) {
+            guard let id = exercise.performance.exerciseId, names[id] == nil,
+                  exercise.sets.contains(where: { $0.confirmed && $0.weight != nil }) else { continue }
+            names[id] = exercise.name
+        }
+        return names.map { (id: $0.key, name: $0.value) }.sorted { $0.name < $1.name }
+    }
+
+    private var points: [StrengthPoint] {
+        guard let exercise = selectedExercise ?? strengthExercises.first?.id else { return [] }
+        let earliest = range.weeks.flatMap { calendar.date(byAdding: .weekOfYear, value: -$0, to: .now) } ?? .distantPast
+        return store.completed.compactMap { workout in
+            guard let date = workout.session.endedAt, date >= earliest,
+                  let load = workout.exercises.filter({ $0.performance.exerciseId == exercise }).flatMap(\.sets)
+                    .filter(\.confirmed).compactMap({ $0.weight?.value(in: .kg) }).max() else { return nil }
+            return StrengthPoint(id: workout.id, date: date, load: load)
+        }.sorted { $0.date < $1.date }
     }
 
     var body: some View {
-        Group {
+        List {
             if let error = store.loadError {
                 ContentUnavailableView("Progress unavailable", systemImage: "exclamationmark.triangle",
-                                       description: Text(error + " Workout data could not be read."))
-            } else if weeks.isEmpty {
-                ContentUnavailableView("No progress data", systemImage: "chart.bar",
-                                       description: Text("Finish a workout with confirmed sets to see weekly totals."))
+                                       description: Text(error))
             } else {
-                List(weeks) { week in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Week of \(week.id.formatted(.dateTime.month(.abbreviated).day().year()))")
-                            .font(.headline)
-                        Text("\(week.workouts) \(week.workouts == 1 ? "workout" : "workouts") · \(week.sets) confirmed \(week.sets == 1 ? "set" : "sets")")
-                            .font(.subheadline)
+                Section("Strength progression") {
+                    Picker("Period", selection: $range) {
+                        ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                    .padding(.vertical, 4)
-                    .listRowBackground(PhonePalette.surface)
+                    .pickerStyle(.segmented)
+                    if !strengthExercises.isEmpty {
+                        Picker("Exercise", selection: $selectedExercise) {
+                            Text("First available").tag(UUID?.none)
+                            ForEach(strengthExercises, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                    }
+                    if points.count < 2 {
+                        Text("Log weight in two workouts for the same exercise to see a trend.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Chart(points) { point in
+                            LineMark(x: .value("Workout date", point.date), y: .value("Heaviest set (kg)", point.load))
+                            PointMark(x: .value("Workout date", point.date), y: .value("Heaviest set (kg)", point.load))
+                        }
+                        .foregroundStyle(PhonePalette.action)
+                        .frame(minHeight: 160)
+                        .accessibilityLabel("Heaviest confirmed set per workout in kilograms")
+                    }
                 }
+                Section("Training balance") {
+                    PhoneTrainingBalance(store: store, library: library)
+                }
+                NavigationLink {
+                    PhoneWorkoutLogView(store: store).onAppear(perform: openedHistory)
+                } label: {
+                    Label("Workout History", systemImage: "book.closed")
+                }
+                .accessibilityIdentifier("progress.history")
             }
         }
         .raydiunScreen()
         .navigationTitle("Progress")
+        .task { library.loadIfNeeded() }
     }
 }

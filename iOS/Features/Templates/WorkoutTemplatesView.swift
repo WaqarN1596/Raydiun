@@ -5,6 +5,8 @@ struct WorkoutTemplatesView: View {
     @AppStorage(PhoneSchedule.storageKey) private var scheduleData = Data()
 
     let setup: TrainingSetupStore
+    let workoutActive: Bool
+    let openWorkout: () -> Void
     let openPlannedDay: (Date) -> Void
     private let store = WorkoutTemplateStore.local
     @State private var library = ExerciseLibrary()
@@ -19,6 +21,14 @@ struct WorkoutTemplatesView: View {
         Group {
             if let templates {
                 List {
+                    Section {
+                        Button(workoutActive ? "Resume Workout" : "Start Workout", systemImage: "play.fill", action: openWorkout)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .accessibilityIdentifier("train.workout")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .listRowBackground(Color.clear)
                     scheduledWorkouts(templates)
 
                     Section("Saved routines") {
@@ -230,6 +240,8 @@ struct WorkoutTemplateEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var template: WorkoutTemplate
     @State private var choosingExercise = false
+    @State private var replacingEntry: UUID?
+    @State private var search = ""
     @State private var saveFailed = false
 
     let library: ExerciseLibrary
@@ -270,11 +282,22 @@ struct WorkoutTemplateEditor: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Replace", systemImage: "arrow.triangle.swap") {
+                                replacingEntry = exercise.id
+                                search = ""
+                                choosingExercise = true
+                            }
+                        }
                     }
                     .onMove { template.exercises.move(fromOffsets: $0, toOffset: $1) }
                     .onDelete { template.exercises.remove(atOffsets: $0) }
 
-                    Button("Add Exercise", systemImage: "plus") { choosingExercise = true }
+                    Button("Add Exercise", systemImage: "plus") {
+                        replacingEntry = nil
+                        search = ""
+                        choosingExercise = true
+                    }
                         .accessibilityIdentifier("template.exercise.add")
                 } header: {
                     Text("Exercises")
@@ -304,8 +327,18 @@ struct WorkoutTemplateEditor: View {
             .sheet(isPresented: $choosingExercise) {
                 NavigationStack {
                     ExerciseCatalogContent(library: library) { exercises in
-                        List(exercises.filter(\.isCustom) + exercises.filter { !$0.isCustom }) { exercise in
+                        let matches = exercises.filter {
+                            search.isEmpty || $0.name.localizedStandardContains(search)
+                                || $0.movementCategory.localizedStandardContains(search)
+                        }
+                        List(matches.filter(\.isCustom) + matches.filter { !$0.isCustom }) { exercise in
                             Button(exercise.name) {
+                                if let replacingEntry,
+                                   let index = template.exercises.firstIndex(where: { $0.id == replacingEntry }) {
+                                    template.exercises[index].exerciseId = exercise.id
+                                    choosingExercise = false
+                                    return
+                                }
                                 template.exercises.append(TemplateExercise(
                                     id: UUID(), exerciseId: exercise.id, targetSets: 3, repMin: 8,
                                     repMax: 12, initialRestSeconds: 90,
@@ -316,7 +349,8 @@ struct WorkoutTemplateEditor: View {
                         }
                     }
                     .raydiunScreen()
-                    .navigationTitle("Choose Exercise")
+                    .searchable(text: $search, prompt: "Exercises or muscle groups")
+                    .navigationTitle(replacingEntry == nil ? "Choose Exercise" : "Replace Exercise")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { choosingExercise = false }

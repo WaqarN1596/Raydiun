@@ -99,8 +99,8 @@ enum WalkthroughStep: String, Codable, Equatable {
         case .inactive, .done: ""
         case .start: "Start a workout when you’re ready. You can choose a routine or start blank."
         case .logSet: "Choose an exercise, then log a set with the reps you completed."
-        case .finish: "When you’re done, finish the workout to save it to Training Log."
-        case .viewLog: "Tap Log to find your saved workout."
+        case .finish: "When you’re done, finish the workout to save it to Workout History."
+        case .viewLog: "Open Workout History in Progress to find your saved workout."
         }
     }
 }

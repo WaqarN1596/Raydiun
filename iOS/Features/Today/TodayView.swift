@@ -4,12 +4,12 @@ import UIKit
 struct TodayView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var textSize
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize = 49.0
     @AppStorage(PhoneSchedule.storageKey) private var scheduleData = Data()
     @State private var library = ExerciseLibrary()
     @State private var templates: [WorkoutTemplate]?
     @State private var loadFailed = false
     @State private var showingTemplates = false
+    @State private var showingPreview = false
     @State private var scheduleSaveFailed = false
     @State private var showingWatchStatus = false
     @Binding var selectedDate: Date
@@ -21,8 +21,12 @@ struct TodayView: View {
     let openTrainingSetup: () -> Void
     let openWorkout: (UUID?) -> Void
     let openProfile: () -> Void
+    let openPlan: () -> Void
+    let openTrain: () -> Void
+    let openProgress: () -> Void
 
     private var schedule: [String: UUID]? { PhoneSchedule.decode(scheduleData) }
+    private var hasPlan: Bool { setup.hasSplit || schedule?.isEmpty == false }
     private var week: [Date] { PhoneSchedule.week(containing: selectedDate, calendar: calendar) }
     private var selectedTemplate: WorkoutTemplate? { template(on: selectedDate) }
     private var history: HomeTrainingHistory { HomeTrainingHistory(store: store, calendar: calendar) }
@@ -32,21 +36,36 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header
                     .padding(.bottom, 9)
-                hero
+                weekCard
+                headline
                 if [.start, .logSet, .finish, .viewLog].contains(setup.walkthrough) {
                     FirstWorkoutGuide(step: setup.walkthrough, onDismiss: dismissWalkthrough)
                 }
-                weekCard
-                planCard
-                TimelineView(.everyMinute) { _ in
-                    stats(now: .now)
-                }
-                Button(store.active == nil ? "Start Workout" : "Resume Workout") {
-                    openWorkout(selectedTemplate?.id)
+                Button(primaryTitle) {
+                    if store.active == nil && selectedTemplate == nil && hasPlan {
+                        openPlan()
+                    } else {
+                        openWorkout(selectedTemplate?.id)
+                    }
                 }
                 .buttonStyle(RaydiunPrimaryButton())
-                .accessibilityLabel(store.active == nil ? "Start Workout" : "Resume Workout")
                 .accessibilityIdentifier("today.workout")
+                HStack {
+                    if selectedTemplate != nil {
+                        Button("Preview session") { showingPreview = true }
+                    }
+                    Button(selectedTemplate == nil && hasPlan ? "Start unplanned workout" : "Other routines") {
+                        if selectedTemplate == nil && hasPlan { openWorkout(nil) } else { openTrain() }
+                    }
+                }
+                .font(.subheadline)
+                Divider().padding(.vertical, 8)
+                HStack {
+                    Text("Training balance").font(.title2.bold())
+                    Spacer()
+                    Button("Explore", action: openProgress)
+                }
+                PhoneTrainingBalance(store: store, library: library)
             }
             .frame(maxWidth: 560)
             .padding(.horizontal, 20)
@@ -54,14 +73,14 @@ struct TodayView: View {
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity)
         }
-        .background {
-            ZStack(alignment: .topTrailing) {
-                PhonePalette.canvas
-                RadialGradient(colors: [PhonePalette.glow, PhonePalette.canvas.opacity(0)],
-                               center: .init(x: 0.8, y: 0.12), startRadius: 0, endRadius: 260)
-                    .frame(height: 340)
+        .background(PhonePalette.canvas.ignoresSafeArea())
+        .sheet(isPresented: $showingPreview) {
+            NavigationStack {
+                ScrollView { planCard.padding() }
+                    .navigationTitle(selectedTemplate?.name ?? "Routine preview")
+                    .toolbar { Button("Done") { showingPreview = false } }
+                    .background(PhonePalette.canvas)
             }
-            .ignoresSafeArea()
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { if isVisible { reload() } }
@@ -102,10 +121,48 @@ struct TodayView: View {
         }
     }
 
+    private var primaryTitle: String {
+        if store.active != nil { return "Resume Workout" }
+        if selectedTemplate == nil && hasPlan { return "View Training Week" }
+        return "Start Workout"
+    }
+
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let active = store.active {
+                Text("ACTIVE WORKOUT").font(.caption.weight(.semibold)).foregroundStyle(PhonePalette.action)
+                Text(active.title).font(.title.bold())
+                Text("\(active.confirmedSets.count) confirmed sets").foregroundStyle(PhonePalette.muted)
+            } else if let finished = history.finished(on: selectedDate).first {
+                Text("WORKOUT COMPLETE").font(.caption.weight(.semibold)).foregroundStyle(PhonePalette.action)
+                Text(finished.title).font(.title.bold())
+                Text("\(finished.confirmedSets.count) confirmed sets").foregroundStyle(PhonePalette.muted)
+                Button("View progress", action: openProgress)
+            } else if let template = selectedTemplate {
+                Text("UP NEXT").font(.caption.weight(.semibold)).foregroundStyle(PhonePalette.action)
+                Text(template.name).font(.title.bold())
+                Text("\(template.exercises.count) exercises · \(template.exercises.reduce(0) { $0 + $1.targetSets }) sets")
+                    .foregroundStyle(PhonePalette.muted)
+            } else {
+                Text(hasPlan ? "Planned rest" : "Ready to train?").font(.title.bold())
+                Button(templates?.isEmpty == false ? "Plan a Workout" : "Set up a plan") {
+                    if templates?.isEmpty == false { showingTemplates = true } else { openTrainingSetup() }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { wordmark; Spacer(minLength: 12); headerActions }
-            VStack(alignment: .leading, spacing: 8) { wordmark; headerActions }
+        HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
+                    .font(.caption)
+                    .foregroundStyle(PhonePalette.muted)
+                Text("Today").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            }
+            Spacer()
+            headerActions
         }
     }
 
@@ -122,15 +179,6 @@ struct TodayView: View {
             .accessibilityLabel("Profile")
             .accessibilityIdentifier("today.profile")
         }
-    }
-
-    private var wordmark: some View {
-        HStack(spacing: 10) {
-            CoachMark(size: 27)
-                .foregroundStyle(PhonePalette.brandMark)
-            Text("raydiun").font(.title2.weight(.medium))
-        }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var watchButton: some View {
@@ -151,58 +199,6 @@ struct TodayView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Watch status")
         .accessibilityValue("Unavailable")
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(selectedDate.formatted(.dateTime.weekday(.wide))) · \(selectedDate.formatted(.dateTime.month(.abbreviated).day()))")
-                .font(.caption.weight(.semibold))
-                .tracking(1.7)
-                .textCase(.uppercase)
-                .foregroundStyle(PhonePalette.muted)
-            Text(selectedTemplate?.name ?? emptyTitle)
-                .font(.system(size: titleSize, weight: .regular, design: .serif))
-                .accessibilityAddTraits(.isHeader)
-                .fixedSize(horizontal: false, vertical: true)
-            if let selectedTemplate {
-                let count = selectedTemplate.exercises.count
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        exerciseCount(count)
-                        Spacer(minLength: 8)
-                        changePlan
-                    }
-                    VStack(alignment: .leading) {
-                        exerciseCount(count)
-                        changePlan
-                    }
-                }
-            }
-        }
-    }
-
-    private func exerciseCount(_ count: Int) -> some View {
-        Text(count == 1 ? "1 exercise" : "\(count) exercises")
-            .font(.body)
-            .foregroundStyle(PhonePalette.muted)
-    }
-
-    private var changePlan: some View {
-        Button { showingTemplates = true } label: {
-            Image(systemName: "calendar.badge.clock")
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(PhonePalette.action)
-        .accessibilityLabel("Change Plan")
-    }
-
-    private var emptyTitle: String {
-        if loadFailed || schedule == nil { return "Your plan couldn’t load" }
-        if templates == nil { return "Today" }
-        if plannedID(on: selectedDate) != nil { return "Template unavailable" }
-        return templates?.isEmpty == true ? "Your first workout" : "No workout planned"
     }
 
     private var weekCard: some View {
@@ -368,40 +364,6 @@ struct TodayView: View {
         }
     }
 
-    private func stats(now: Date) -> some View {
-        let totals = history.currentStats(now: now)
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            stat("Streak", totals.map { $0.streak.formatted() }, detail: totals.map { $0.streak == 1 ? "week" : "weeks" })
-            stat("Reps this week", totals.map { $0.reps.formatted() },
-                 detail: totals?.change.map { $0.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) },
-                 highlightDetail: true)
-        }
-    }
-
-    private func stat(_ title: String, _ value: String?, detail: String?, highlightDetail: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(PhonePalette.muted)
-            if let value {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(value).font(.title.weight(.semibold)).monospacedDigit()
-                    if let detail {
-                        Text(detail)
-                            .font(.subheadline)
-                            .foregroundStyle(highlightDetail ? PhonePalette.action : PhonePalette.muted)
-                    }
-                }
-            } else {
-                Text("Unavailable").font(.subheadline)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .raydiunCard(radius: 18)
-        .accessibilityElement(children: .combine)
-    }
-
     private func template(on day: Date) -> WorkoutTemplate? {
         guard let id = plannedID(on: day) else { return nil }
         return templates?.first { $0.id == id }
@@ -478,32 +440,7 @@ private struct HomeTrainingHistory {
             .max { $0.date < $1.date }?.weight
     }
 
-    func currentStats(now: Date) -> (streak: Int, reps: Int, change: Double?)? {
-        guard store.loadError == nil,
-              let week = calendar.dateInterval(of: .weekOfYear, for: now),
-              let previousDay = calendar.date(byAdding: .weekOfYear, value: -1, to: now),
-              let previous = calendar.dateInterval(of: .weekOfYear, for: previousDay),
-              let cutoff = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: previousDay))
-        else { return nil }
-        let workouts = completed
-        let entries = workouts.compactMap { workout -> (end: Date, reps: Int)? in
-            guard let end = workout.session.endedAt, end <= now else { return nil }
-            return (end, workout.confirmedSets.reduce(0) { $0 + $1.reps })
-        }
-        let current = entries.filter { $0.end >= week.start }.reduce(0) { $0 + $1.reps }
-        let baseline = entries.filter { $0.end >= previous.start && $0.end < cutoff }.reduce(0) { $0 + $1.reps }
-        let activeWeeks = Set(entries.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0.end)?.start })
-        var streak = 0
-        var cursor = activeWeeks.contains(week.start) ? week.start : previous.start
-        while activeWeeks.contains(cursor) {
-            streak += 1
-            guard let prior = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor),
-                  let start = calendar.dateInterval(of: .weekOfYear, for: prior)?.start
-            else { break }
-            cursor = start
-        }
-        return (streak, current, baseline > 0 ? Double(current - baseline) / Double(baseline) : nil)
-    }
+
 }
 
 enum PhoneSchedule {
@@ -532,5 +469,115 @@ enum PhoneSchedule {
         gregorian.timeZone = calendar.timeZone
         let day = gregorian.dateComponents([.year, .month, .day], from: date)
         return "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
+    }
+}
+
+struct ForgePlanView: View {
+    @Binding var selectedDate: Date
+    let setup: TrainingSetupStore
+    let store: PhoneWorkoutStore
+    let isVisible: Bool
+    let openSetup: () -> Void
+    @Environment(\.calendar) private var calendar
+    @AppStorage(PhoneSchedule.storageKey) private var scheduleData = Data()
+    @State private var templates: [WorkoutTemplate] = []
+    @State private var editingDay: Day?
+    @State private var failure: String?
+
+    private struct Day: Identifiable {
+        let date: Date
+        var id: Date { date }
+    }
+
+    private var week: [Date] { PhoneSchedule.week(containing: selectedDate, calendar: calendar) }
+
+    private func routine(on date: Date) -> WorkoutTemplate? {
+        let id = PhoneSchedule.decode(scheduleData)?[PhoneSchedule.key(for: date, calendar: calendar)]
+            ?? setup.recurringTemplate(on: date, calendar: calendar)
+        return templates.first { $0.id == id }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                DatePicker("Training week", selection: $selectedDate, displayedComponents: .date)
+                LabeledContent("Sessions planned", value: String(week.filter { routine(on: $0) != nil }.count))
+            }
+            Section("This week") {
+                ForEach(week, id: \.self) { date in
+                    Button {
+                        editingDay = Day(date: date)
+                    } label: {
+                        let count = store.completed.filter {
+                            calendar.isDate($0.session.endedAt ?? $0.session.startedAt, inSameDayAs: date)
+                        }.count
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                                .font(.caption).foregroundStyle(PhonePalette.muted)
+                            Text(routine(on: date)?.name ?? "Rest day").foregroundStyle(PhonePalette.ink)
+                            if count > 0 {
+                                Text("\(count) completed").font(.subheadline).foregroundStyle(PhonePalette.muted)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier(calendar.isDateInToday(date) ? "plan.day.today" : "plan.day")
+                }
+            }
+        }
+        .raydiunScreen()
+        .navigationTitle("Plan")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(setup.hasSplit ? "Edit split" : "Set up plan", action: openSetup)
+            }
+        }
+        .onAppear(perform: reload)
+        .onChange(of: isVisible) { _, visible in if visible { reload() } }
+        .onChange(of: setup.revision) { _, _ in reload() }
+        .sheet(item: $editingDay) { day in
+            NavigationStack {
+                List {
+                    ForEach(templates) { template in
+                        Button(template.name) { assign(template.id, on: day.date) }
+                    }
+                    if templates.isEmpty {
+                        Text("Create a routine in Train to add it to your plan.")
+                    }
+                    if routine(on: day.date) != nil {
+                        Button("Make rest day", role: .destructive) { assign(nil, on: day.date) }
+                    }
+                }
+                .raydiunScreen()
+                .navigationTitle(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingDay = nil } } }
+            }
+        }
+        .alert("Plan unavailable", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button("OK", role: .cancel) { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+
+    private func reload() {
+        do { templates = try WorkoutTemplateStore.local.load() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func assign(_ id: UUID?, on date: Date) {
+        guard var schedule = PhoneSchedule.decode(scheduleData) else {
+            failure = "The saved schedule couldn’t be read."
+            return
+        }
+        schedule[PhoneSchedule.key(for: date, calendar: calendar)] = id
+        do {
+            let updated = try JSONEncoder().encode(schedule)
+            if id == nil { try setup.skip(date, calendar: calendar) }
+            scheduleData = updated
+            editingDay = nil
+        } catch {
+            editingDay = nil
+            failure = error.localizedDescription
+        }
     }
 }

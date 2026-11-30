@@ -6,7 +6,7 @@ struct RaydiunApp: App {
     @State private var tab = PhoneTab.home
     @State private var showingProfile = false
     @State private var selectedDate = Date()
-    @State private var showingCalendar = false
+    @State private var showingInsights = false
     @State private var workoutRoute: WorkoutRoute?
     @State private var workoutStore = PhoneWorkoutStore()
     @State private var setup = TrainingSetupStore()
@@ -66,7 +66,7 @@ struct RaydiunApp: App {
                 Button("Show me") { startWalkthrough() }
                 Button("Maybe later", role: .cancel) {}
             } message: {
-                Text("Follow a short walkthrough to log your first workout and find it in Training Log.")
+                Text("Follow a short walkthrough to log your first workout and find it in Workout History.")
             }
             .alert("Couldn’t save setup changes", isPresented: $setupError) {
                 Button("OK", role: .cancel) {}
@@ -83,66 +83,43 @@ struct RaydiunApp: App {
                 TodayView(selectedDate: $selectedDate, isVisible: tab == .home, store: workoutStore, setup: setup,
                           dismissWalkthrough: { saveSetup { try setup.dismissWalkthrough() } },
                           openTrainingSetup: openTrainingSetup, openWorkout: openWorkout,
-                          openProfile: { showingProfile = true })
+                          openProfile: { showingProfile = true }, openPlan: { tab = .plan },
+                          openTrain: { tab = .train }, openProgress: { tab = .progress })
                     .navigationDestination(isPresented: $showingProfile) { profile }
             }
             destination(.train) {
-                WorkoutTemplatesView(setup: setup) { day in
+                WorkoutTemplatesView(setup: setup, workoutActive: workoutStore.active != nil,
+                                     openWorkout: { openWorkout(nil) }) { day in
                     selectedDate = day
                     tab = .home
                 }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Calendar", systemImage: "calendar") { showingCalendar = true }
-                    }
-                }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Button(workoutStore.active == nil ? "Start Workout" : "Resume Workout") { openWorkout(nil) }
-                        .buttonStyle(RaydiunPrimaryButton())
-                        .accessibilityIdentifier("train.workout")
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity)
-                        .background(PhonePalette.canvas)
-                }
             }
-            destination(.coach) {
-                CoachView(store: workoutStore) { tab = .progress }
-            }
-            destination(.log) {
-                PhoneWorkoutLogView(store: workoutStore)
+            destination(.plan) {
+                ForgePlanView(selectedDate: $selectedDate, setup: setup, store: workoutStore,
+                              isVisible: tab == .plan, openSetup: openTrainingSetup)
             }
             destination(.progress) {
-                PhoneWorkoutProgressView(store: workoutStore)
+                PhoneWorkoutProgressView(store: workoutStore) {
+                    saveSetup { try setup.viewedLog() }
+                }
             }
         }
         .background(PhonePalette.canvas.ignoresSafeArea())
-        .onChange(of: tab) { _, selected in
-            if selected == .log { saveSetup { try setup.viewedLog() } }
-        }
         .tint(PhonePalette.action)
         .sheet(item: $workoutRoute) { route in
             PhoneWorkoutView(store: workoutStore, preferredTemplateID: route.templateID, setup: setup) {
                 saveSetup { try setup.dismissWalkthrough() }
             }
         }
-        .sheet(isPresented: $showingCalendar) {
+        .sheet(isPresented: $showingInsights) {
             NavigationStack {
-                Form {
-                    DatePicker("Workout date", selection: $selectedDate, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .listRowBackground(PhonePalette.surface)
-                    Button("Go to Today") {
-                        selectedDate = .now
-                        openSelectedDay()
-                    }
-                    .listRowBackground(PhonePalette.surface)
+                CoachView(store: workoutStore) {
+                    showingInsights = false
+                    tab = .progress
                 }
-                .raydiunScreen()
-                .navigationTitle("Calendar")
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: openSelectedDay)
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { showingInsights = false }
                     }
                 }
             }
@@ -162,6 +139,9 @@ struct RaydiunApp: App {
                 .accessibilityIdentifier("profile.walkthrough")
             }
             .listRowBackground(PhonePalette.surface)
+            Section("Insights") {
+                Button("On-device Coach", systemImage: "sparkles") { showingInsights = true }
+            }
             Section("Privacy") {
                 Label("Workout data stays on your devices", systemImage: "lock")
                     .listRowBackground(PhonePalette.surface)
@@ -237,7 +217,7 @@ struct RaydiunApp: App {
 
     private func destination<Content: View>(_ destination: PhoneTab, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack { content() }
-            .tabItem { destination.icon.accessibilityLabel(destination.label) }
+            .tabItem { Label(destination.label, systemImage: destination.icon) }
             .tag(destination)
     }
 
@@ -245,10 +225,7 @@ struct RaydiunApp: App {
         workoutRoute = WorkoutRoute(templateID: templateID)
     }
 
-    private func openSelectedDay() {
-        showingCalendar = false
-        tab = .home
-    }
+
 }
 
 private struct WorkoutRoute: Identifiable {
@@ -257,40 +234,38 @@ private struct WorkoutRoute: Identifiable {
 }
 
 private enum PhoneTab: Hashable {
-    case home, train, coach, log, progress
+    case home, train, plan, progress
 
     var label: String {
         switch self {
         case .home: "Today"
         case .train: "Train"
-        case .coach: "Coach"
-        case .log: "Log"
+        case .plan: "Plan"
         case .progress: "Progress"
         }
     }
 
-    var icon: Image {
+    var icon: String {
         switch self {
-        case .home: Image(systemName: "house")
-        case .train: Image(systemName: "dumbbell")
-        case .coach: Image("CoachMark").renderingMode(.template)
-        case .log: Image(systemName: "book.closed")
-        case .progress: Image(systemName: "chart.bar")
+        case .home: "house"
+        case .train: "dumbbell"
+        case .plan: "calendar"
+        case .progress: "chart.xyaxis.line"
         }
     }
 }
 
 enum PhonePalette {
-    static let canvas = adaptive(0xF0F3EF, 0x0D1F19)
+    static let canvas = adaptive(0xF0F3EF, 0x121614)
     static let glow = adaptive(0xB8DBCC, 0x204638)
-    static let surface = adaptive(0xFDFEFD, 0x13251F)
-    static let line = adaptive(0xDCE4DE, 0x263B33)
-    static let ink = adaptive(0x12231D, 0xFCFFFD)
-    static let muted = adaptive(0x52625A, 0xABC6BA)
-    static let action = adaptive(0x1D493D, 0x94D6BF)
-    static let onAction = adaptive(0xFFFFFF, 0x0D211A)
-    static let brandMark = adaptive(0x1D493D, 0xFCFFFD)
-    static let quietFill = adaptive(0xE2E9E3, 0x1C2C26)
+    static let surface = adaptive(0xFDFEFD, 0x1C231F)
+    static let line = adaptive(0xDCE4DE, 0x3C4A40)
+    static let ink = adaptive(0x12231D, 0xF2F5EF)
+    static let muted = adaptive(0x52625A, 0xAAB8AF)
+    static let action = adaptive(0x1D493D, 0xB5E3A3)
+    static let onAction = adaptive(0xFFFFFF, 0x18251A)
+    static let brandMark = adaptive(0x1D493D, 0xF2F5EF)
+    static let quietFill = adaptive(0xE2E9E3, 0x252D27)
     static let badge = adaptive(0xE4EFE9, 0x19382F)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -336,7 +311,6 @@ extension View {
         scrollContentBackground(.hidden)
             .background(PhonePalette.canvas.ignoresSafeArea())
             .foregroundStyle(PhonePalette.ink)
-            .toolbarBackground(PhonePalette.canvas, for: .navigationBar)
             .tint(PhonePalette.action)
     }
 }

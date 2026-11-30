@@ -8,11 +8,10 @@ final class NavigationTests: XCTestCase {
 
         let tabs = app.tabBars.buttons
         let destinations = [
-            ("Today", "Your first workout"),
+            ("Today", "Ready to train?"),
             ("Train", "No templates"),
-            ("Coach", "New chat"),
-            ("Log", "No completed workouts"),
-            ("Progress", "No progress data")
+            ("Plan", "Sessions planned"),
+            ("Progress", "Strength progression")
         ]
         XCTAssertTrue(tabs["Today"].waitForExistence(timeout: 5))
         XCTAssertEqual(tabs.allElementsBoundByIndex.map(\.label), destinations.map { $0.0 })
@@ -22,12 +21,7 @@ final class NavigationTests: XCTestCase {
                           "Missing content for \(tab)")
         }
 
-        tabs["Train"].tap()
-        app.buttons["Calendar"].tap()
-        XCTAssertTrue(app.navigationBars["Calendar"].waitForExistence(timeout: 5))
-        app.buttons["Go to Today"].tap()
-        XCTAssertTrue(app.staticTexts["Your first workout"].waitForExistence(timeout: 5))
-        XCTAssertTrue(tabs["Today"].isSelected)
+        tabs["Today"].tap()
         app.buttons["Watch status"].tap()
         XCTAssertTrue(app.alerts["Watch status unavailable"].waitForExistence(timeout: 5))
         app.alerts["Watch status unavailable"].buttons["OK"].tap()
@@ -39,13 +33,15 @@ final class NavigationTests: XCTestCase {
     func testCoachReopensWeeklyReport() {
         let app = isolatedApp()
         app.launch()
-        app.tabBars.buttons["Coach"].tap()
+        app.buttons["today.profile"].tap()
+        app.buttons["On-device Coach"].tap()
         app.buttons["New chat"].tap()
         app.buttons["Show my weekly report"].tap()
         XCTAssertTrue(app.staticTexts["You"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        app.tabBars.buttons["Coach"].tap()
+        app.buttons["today.profile"].tap()
+        app.buttons["On-device Coach"].tap()
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "coach.chat.")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["You"].waitForExistence(timeout: 5))
     }
@@ -98,22 +94,19 @@ final class NavigationTests: XCTestCase {
         app.buttons["Shoulder Press"].tap()
         app.buttons["Save"].tap()
 
-        app.tabBars.buttons["Today"].tap()
-        let planButton = app.buttons["Plan a Workout"]
-        XCTAssertTrue(planButton.waitForExistence(timeout: 5))
-        planButton.tap()
+        app.tabBars.buttons["Plan"].tap()
+        let day = app.buttons["plan.day.today"]
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        if !day.isHittable { app.swipeUp() }
+        day.tap()
         app.buttons["Full Body A"].tap()
-        XCTAssertTrue(app.staticTexts["Shoulder Press"].waitForExistence(timeout: 5))
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.staticTexts["Full Body A"].waitForExistence(timeout: 5))
-
-        app.tabBars.buttons["Train"].tap()
-        let viewWorkout = app.buttons["View Workout"]
-        XCTAssertTrue(viewWorkout.waitForExistence(timeout: 5))
-        viewWorkout.tap()
+        app.buttons["Preview session"].tap()
         XCTAssertTrue(app.staticTexts["Shoulder Press"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
         let start = app.buttons["today.workout"]
         if !start.isHittable { app.swipeUp() }
         start.tap()
@@ -209,23 +202,42 @@ final class NavigationTests: XCTestCase {
         reps.typeText("8")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Set 1: 8 reps"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["When you’re done, finish the workout to save it to Training Log."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["When you’re done, finish the workout to save it to Workout History."].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Set 1: 8 reps"].waitForExistence(timeout: 5))
         let finish = app.buttons["Finish Workout"]
-        if !finish.isHittable || finish.frame.midY > app.frame.maxY - 50 { app.swipeUp() }
+        for _ in 0..<3 where !finish.isHittable { app.swipeUp() }
         finish.tap()
-        XCTAssertTrue(app.staticTexts["Tap Log to find your saved workout."].waitForExistence(timeout: 5))
+        app.buttons["Finish and save"].tap()
+        XCTAssertTrue(app.navigationBars["Workout Summary"].waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
+
+        app.tabBars.buttons["Progress"].tap()
+        let history = app.buttons["progress.history"]
+        for _ in 0..<3 where !history.isHittable { app.swipeUp() }
+        history.tap()
+        XCTAssertTrue(app.staticTexts["Set 1 · 8 reps"].waitForExistence(timeout: 5))
+        app.buttons["history.editSet"].firstMatch.tap()
+        replaceText(in: app.textFields["Reps"], old: "8", new: "9")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Set 1 · 9 reps"].waitForExistence(timeout: 5))
+        app.navigationBars["Workout History"].buttons.firstMatch.tap()
+        let repsTotal = app.descendants(matching: .any)["progress.totalReps"].firstMatch
+        for _ in 0..<3 where !repsTotal.isHittable { app.swipeUp() }
+        XCTAssertTrue(repsTotal.waitForExistence(timeout: 5))
+        XCTAssertTrue(repsTotal.label.contains("9") || (repsTotal.value as? String)?.contains("9") == true)
+
 
         app.terminate()
         app.launch()
-        app.tabBars.buttons["Log"].tap()
-        XCTAssertTrue(app.staticTexts["Squat"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["8 reps"].exists)
-        app.tabBars.buttons["Today"].tap()
-        XCTAssertTrue(app.buttons["today.profile"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Tap Log to find your saved workout."].exists)
         app.tabBars.buttons["Progress"].tap()
-        XCTAssertTrue(app.staticTexts["1 workout · 1 confirmed set"].waitForExistence(timeout: 5))
+        for _ in 0..<3 where !history.isHittable { app.swipeUp() }
+        history.tap()
+        XCTAssertTrue(app.staticTexts["Set 1 · 9 reps"].waitForExistence(timeout: 5))
+
     }
 
     @MainActor

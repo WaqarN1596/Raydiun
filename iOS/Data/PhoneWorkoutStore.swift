@@ -116,28 +116,33 @@ final class PhoneWorkoutStore {
         ])
     }
 
-    func recordSet(performanceId: UUID, reps: Int, weight: WorkoutWeight?, commandId: UUID = UUID(), now: Date = Date()) throws {
+    func recordSet(performanceId: UUID, reps: Int, weight: WorkoutWeight?, restSeconds: Int? = nil, commandId: UUID = UUID(), now: Date = Date()) throws {
         if journal.contains(where: { $0.id == commandId }) { return }
         let workout = try workingSession()
-        guard reps > 0 && reps <= 999 else { throw StoreError.invalidInput }
+        guard (1...999).contains(reps), restSeconds.map({ (1...3600).contains($0) }) ?? true else {
+            throw StoreError.invalidInput
+        }
         guard let exercise = workout.exercises.first(where: { $0.id == performanceId }) else { throw StoreError.invalidState }
         let set = SetRecord(
-            id: UUID(), performanceId: performanceId, index: exercise.sets.count + 1,
+            id: UUID(), performanceId: performanceId, index: (exercise.sets.map(\.index).max() ?? 0) + 1,
             reps: reps, weight: weight, startedAt: now, endedAt: now,
-            restStartedAt: nil, restSeconds: nil, repsSource: .manual,
+            restStartedAt: restSeconds.map { _ in now }, restSeconds: restSeconds, repsSource: .manual,
             repsConfidence: nil, confirmed: true, userNotes: nil
         )
         try commit(commandId, sessionId: workout.id, changes: [
-            .domain(event(workout.id, .setRecorded(set: set), now)), .restEnd(nil),
-            .domain(event(workout.id, .sessionStatusChanged(status: .trackingSet), now, offset: 1))
+            .domain(event(workout.id, .setRecorded(set: set), now)),
+            .restEnd(restSeconds.map { now.addingTimeInterval(TimeInterval($0)) }),
+            .domain(event(workout.id, .sessionStatusChanged(status: restSeconds == nil ? .trackingSet : .resting), now, offset: 1))
         ])
     }
 
     func editSet(_ setId: UUID, reps: Int, weight: WorkoutWeight?, commandId: UUID = UUID(), now: Date = Date()) throws {
         if journal.contains(where: { $0.id == commandId }) { return }
-        let workout = try workingSession()
         guard reps > 0 && reps <= 999 else { throw StoreError.invalidInput }
-        guard let old = workout.exercises.flatMap(\.sets).first(where: { $0.id == setId }) else { throw StoreError.invalidSet }
+        guard let workout = sessions.first(where: { $0.exercises.contains { $0.sets.contains { $0.id == setId } } }),
+              let old = workout.exercises.flatMap(\.sets).first(where: { $0.id == setId }) else {
+            throw StoreError.invalidSet
+        }
         var updated = old
         updated.reps = reps
         updated.weight = weight
@@ -159,6 +164,37 @@ final class PhoneWorkoutStore {
             .restEnd(now.addingTimeInterval(TimeInterval(seconds))),
             .domain(event(workout.id, .sessionStatusChanged(status: .resting), now))
         ])
+    }
+
+    func adjustRest(by seconds: Int, now: Date = Date()) throws {
+        let workout = try workingSession()
+        guard let end = workout.restEnd, end > now else { throw StoreError.invalidState }
+        let adjusted = min(end.addingTimeInterval(TimeInterval(seconds)), now.addingTimeInterval(3600))
+        if adjusted <= now {
+            try endRest(now: now)
+        } else {
+            try commit(UUID(), sessionId: workout.id, changes: [.restEnd(adjusted)])
+        }
+    }
+
+    func endRest(now: Date = Date()) throws {
+        let workout = try workingSession()
+        guard workout.restEnd != nil else { return }
+        try commit(UUID(), sessionId: workout.id, changes: [
+            .restEnd(nil), .domain(event(workout.id, .sessionStatusChanged(status: .trackingSet), now))
+        ])
+    }
+
+    func lastWeight(for performanceID: UUID) -> WorkoutWeight? {
+        guard let exerciseID = active?.exercises.first(where: { $0.id == performanceID })?.performance.exerciseId else {
+            return nil
+        }
+        return sessions
+            .flatMap(\.exercises)
+            .filter { $0.performance.exerciseId == exerciseID }
+            .flatMap(\.sets)
+            .filter { $0.confirmed && $0.weight != nil }
+            .max { ($0.endedAt ?? $0.startedAt ?? .distantPast) < ($1.endedAt ?? $1.startedAt ?? .distantPast) }?.weight
     }
 
     func pause(commandId: UUID = UUID(), now: Date = Date()) throws {
