@@ -85,13 +85,13 @@ enum WorkoutStatus: String, Codable, Sendable {
 
 struct WorkoutSession: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
-    let templateId: UUID?
+    var templateId: UUID?
     let startedAt: Date
     var endedAt: Date?
     let timeZoneAtStart: String
     let originDeviceId: UUID
     var status: WorkoutStatus
-    let planSnapshotVersion: Int?
+    var planSnapshotVersion: Int?
 }
 
 enum LabelSource: String, Codable, Sendable {
@@ -114,6 +114,10 @@ struct ExercisePerformance: Identifiable, Codable, Equatable, Sendable {
     var endedAt: Date?
 }
 
+enum WorkoutSetKind: String, Codable, CaseIterable, Sendable {
+    case working, warmUp, drop, failure
+}
+
 struct SetRecord: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let performanceId: UUID
@@ -128,6 +132,8 @@ struct SetRecord: Identifiable, Codable, Equatable, Sendable {
     var repsConfidence: Double?
     var confirmed: Bool
     var userNotes: String?
+    var kind: WorkoutSetKind?
+    var repetitionsInReserve: Int?
 }
 
 enum RawSensorRetention: Codable, Equatable, Sendable {

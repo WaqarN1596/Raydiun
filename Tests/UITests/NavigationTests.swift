@@ -6,42 +6,35 @@ final class NavigationTests: XCTestCase {
         let app = isolatedApp()
         app.launch()
 
-        let tabs = app.tabBars.buttons
         let destinations = [
-            ("Today", "Ready to train?"),
-            ("Train", "No templates"),
-            ("Plan", "Sessions planned"),
-            ("Progress", "Strength progression")
+            ("today", "Your first session."),
+            ("train", "No templates"),
+            ("plan", "This week"),
+            ("progress", "Your progress starts here.")
         ]
-        XCTAssertTrue(tabs["Today"].waitForExistence(timeout: 5))
-        XCTAssertEqual(tabs.allElementsBoundByIndex.map(\.label), destinations.map { $0.0 })
+        XCTAssertTrue(app.buttons["forge.tab.today"].waitForExistence(timeout: 8))
         for (tab, content) in destinations {
-            tabs[tab].tap()
+            app.buttons["forge.tab." + tab].tap()
             XCTAssertTrue(app.descendants(matching: .any)[content].firstMatch.waitForExistence(timeout: 5),
                           "Missing content for \(tab)")
         }
-
-        tabs["Today"].tap()
-        app.buttons["Watch status"].tap()
-        XCTAssertTrue(app.alerts["Watch status unavailable"].waitForExistence(timeout: 5))
-        app.alerts["Watch status unavailable"].buttons["OK"].tap()
+        app.buttons["forge.tab.today"].tap()
         app.buttons["today.profile"].tap()
-        XCTAssertTrue(app.staticTexts["Workout data stays on your devices"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Your profile"].waitForExistence(timeout: 5))
+
     }
 
     @MainActor
     func testCoachReopensWeeklyReport() {
         let app = isolatedApp()
         app.launch()
-        app.buttons["today.profile"].tap()
-        app.buttons["On-device Coach"].tap()
+        app.buttons["forge.assistant"].tap()
         app.buttons["New chat"].tap()
         app.buttons["Show my weekly report"].tap()
         XCTAssertTrue(app.staticTexts["You"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        app.buttons["today.profile"].tap()
-        app.buttons["On-device Coach"].tap()
+        app.buttons["forge.assistant"].tap()
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "coach.chat.")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["You"].waitForExistence(timeout: 5))
     }
@@ -65,6 +58,7 @@ final class NavigationTests: XCTestCase {
         let original = app.staticTexts["Push Day"]
         XCTAssertTrue(original.waitForExistence(timeout: 5))
         original.tap()
+        app.buttons["Edit routine"].tap()
         XCTAssertTrue(app.staticTexts["Shoulder Press"].exists)
         app.textFields["template.name"].tap()
         app.textFields["template.name"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Push Day".count) + "Upper Body")
@@ -94,7 +88,7 @@ final class NavigationTests: XCTestCase {
         app.buttons["Shoulder Press"].tap()
         app.buttons["Save"].tap()
 
-        app.tabBars.buttons["Plan"].tap()
+        app.buttons["forge.tab.plan"].tap()
         let day = app.buttons["plan.day.today"]
         XCTAssertTrue(day.waitForExistence(timeout: 5))
         if !day.isHittable { app.swipeUp() }
@@ -106,16 +100,16 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Full Body A"].waitForExistence(timeout: 5))
         app.buttons["Preview session"].tap()
         XCTAssertTrue(app.staticTexts["Shoulder Press"].waitForExistence(timeout: 5))
-        app.buttons["Done"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         let start = app.buttons["today.workout"]
-        if !start.isHittable { app.swipeUp() }
         start.tap()
-        XCTAssertTrue(app.staticTexts["Scheduled workout"].waitForExistence(timeout: 5))
-        app.buttons["Full Body A"].tap()
-        XCTAssertTrue(app.staticTexts["In progress"].waitForExistence(timeout: 5))
-        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["Manual tracking"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Shoulder Press"].exists)
+        app.buttons["workout.close"].tap()
+        XCTAssertTrue(app.staticTexts["SESSION IN PROGRESS"].waitForExistence(timeout: 5))
         start.tap()
-        XCTAssertTrue(app.staticTexts["In progress"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Shoulder Press"].waitForExistence(timeout: 5))
+
     }
 
     @MainActor
@@ -176,6 +170,7 @@ final class NavigationTests: XCTestCase {
         app.terminate()
         launchTemplates(in: app)
         app.staticTexts["Leg Day"].tap()
+        app.buttons["Edit routine"].tap()
         XCTAssertTrue(app.staticTexts["Box Step Up"].exists)
     }
 
@@ -183,47 +178,47 @@ final class NavigationTests: XCTestCase {
     func testBlankWorkoutAppearsInLogAndWeeklyProgressAfterRelaunch() {
         let app = isolatedApp()
         app.launch()
-        app.buttons["today.profile"].tap()
-        app.buttons["profile.walkthrough"].tap()
-        XCTAssertTrue(app.staticTexts["First workout"].waitForExistence(timeout: 5))
         let start = app.buttons["today.workout"]
-        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
-        let blank = app.buttons["Start Blank Workout"]
-        XCTAssertTrue(blank.waitForExistence(timeout: 8))
-        blank.tap()
-        XCTAssertTrue(app.staticTexts["Choose an exercise, then log a set with the reps you completed."].waitForExistence(timeout: 5))
-        app.buttons["Add Exercise"].tap()
-        app.buttons["Squat"].tap()
-        app.buttons["Log Set"].tap()
+        XCTAssertTrue(app.staticTexts["New workout"].waitForExistence(timeout: 5))
+        app.buttons["workout.addExercise"].tap()
+        let search = app.textFields["Search exercises"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Squat")
+        app.staticTexts["Squat"].firstMatch.tap()
+        app.buttons["workout.addSet"].tap()
         let reps = app.textFields["Reps"]
         XCTAssertTrue(reps.waitForExistence(timeout: 5))
         reps.tap()
         reps.typeText("8")
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Set 1: 8 reps"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["When you’re done, finish the workout to save it to Workout History."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Set 1: 8 reps"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
-        XCTAssertTrue(app.staticTexts["Set 1: 8 reps"].waitForExistence(timeout: 5))
-        let finish = app.buttons["Finish Workout"]
+        XCTAssertTrue(app.buttons["Set 1: 8 reps"].waitForExistence(timeout: 5))
+        let finish = app.buttons["workout.finish"]
         for _ in 0..<3 where !finish.isHittable { app.swipeUp() }
         finish.tap()
-        app.buttons["Finish and save"].tap()
-        XCTAssertTrue(app.navigationBars["Workout Summary"].waitForExistence(timeout: 5))
-        app.buttons["Close"].tap()
+        app.buttons["Save workout"].tap()
+        XCTAssertTrue(app.staticTexts["Session complete"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
 
-        app.tabBars.buttons["Progress"].tap()
+        app.buttons["forge.tab.progress"].tap()
         let history = app.buttons["progress.history"]
         for _ in 0..<3 where !history.isHittable { app.swipeUp() }
         history.tap()
-        XCTAssertTrue(app.staticTexts["Set 1 · 8 reps"].waitForExistence(timeout: 5))
-        app.buttons["history.editSet"].firstMatch.tap()
+        let savedSet = app.buttons["history.editSet"].firstMatch
+        XCTAssertTrue(savedSet.waitForExistence(timeout: 5))
+        XCTAssertTrue((savedSet.value as? String)?.contains("8 reps") == true)
+        savedSet.tap()
         replaceText(in: app.textFields["Reps"], old: "8", new: "9")
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Set 1 · 9 reps"].waitForExistence(timeout: 5))
+        XCTAssertTrue(savedSet.waitForExistence(timeout: 5))
+        XCTAssertTrue((savedSet.value as? String)?.contains("9 reps") == true)
         app.navigationBars["Workout History"].buttons.firstMatch.tap()
         let repsTotal = app.descendants(matching: .any)["progress.totalReps"].firstMatch
         for _ in 0..<3 where !repsTotal.isHittable { app.swipeUp() }
@@ -233,10 +228,11 @@ final class NavigationTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        app.tabBars.buttons["Progress"].tap()
+        app.buttons["forge.tab.progress"].tap()
         for _ in 0..<3 where !history.isHittable { app.swipeUp() }
         history.tap()
-        XCTAssertTrue(app.staticTexts["Set 1 · 9 reps"].waitForExistence(timeout: 5))
+        XCTAssertTrue(savedSet.waitForExistence(timeout: 5))
+        XCTAssertTrue((savedSet.value as? String)?.contains("9 reps") == true)
 
     }
 
@@ -288,13 +284,13 @@ final class NavigationTests: XCTestCase {
     private func isolatedApp(skipWelcome: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["RAYDIUN_UI_TEST_STORE"] = UUID().uuidString
-        if skipWelcome { app.launchArguments.append("-RaydiunSkipWelcome") }
+        if !skipWelcome { app.launchArguments.append("-RaydiunShowWelcome") }
         return app
     }
 
     @MainActor
     private func launchTemplates(in app: XCUIApplication) {
         app.launch()
-        app.tabBars.buttons["Train"].tap()
+        app.buttons["forge.tab.train"].tap()
     }
 }

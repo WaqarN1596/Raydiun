@@ -6,7 +6,10 @@ struct WorkoutTemplatesView: View {
 
     let setup: TrainingSetupStore
     let workoutActive: Bool
+    let workouts: PhoneWorkoutStore
+    let startRoutine: (UUID) -> Void
     let openWorkout: () -> Void
+    let showDetail: (Bool) -> Void
     let openPlannedDay: (Date) -> Void
     private let store = WorkoutTemplateStore.local
     @State private var library = ExerciseLibrary()
@@ -14,6 +17,9 @@ struct WorkoutTemplatesView: View {
     @State private var templates: [WorkoutTemplate]?
     @State private var loadFailed = false
     @State private var draft: WorkoutTemplate?
+    @State private var preview: WorkoutTemplate?
+    @State private var showingPreview = false
+    @State private var showingImport = false
     @State private var pendingDeletion: WorkoutTemplate?
     @State private var saveFailed = false
 
@@ -22,16 +28,24 @@ struct WorkoutTemplatesView: View {
             if let templates {
                 List {
                     Section {
-                        Button(workoutActive ? "Resume Workout" : "Start Workout", systemImage: "play.fill", action: openWorkout)
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("YOUR TRAINING SPACE").font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
+                            HStack {
+                                ForgeScreenTitle("Train")
+                                Button("Import ›") { showingImport = true }
+                                    .foregroundStyle(PhonePalette.action)
+                            }
+                            .padding(.bottom, 12)
+                            Button(workoutActive ? "Resume workout" : "Start empty workout", action: openWorkout)
+                                .buttonStyle(ForgeActionStyle())
+                        }
                             .accessibilityIdentifier("train.workout")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .listRowBackground(Color.clear)
                     scheduledWorkouts(templates)
 
-                    Section("Saved routines") {
+                    Section("Recent & favorites") {
                         if templates.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("No templates").font(.headline)
@@ -47,25 +61,11 @@ struct WorkoutTemplatesView: View {
 
                         ForEach(templates) { template in
                             Button {
-                                draft = template
+                                preview = template
+                                showingPreview = true
                             } label: {
-                                HStack {
-                                    Image(systemName: "dumbbell")
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading) {
-                                        Text(template.name)
-                                            .font(.headline)
-                                        Text(template.goal.rawValue.capitalized)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
-                                }
+                                ForgeWorkoutRow(title: template.name,
+                                                detail: "\(template.exercises.count) exercises · \(template.exercises.reduce(0) { $0 + $1.targetSets }) sets")
                             }
                             .buttonStyle(.plain)
                             .swipeActions(allowsFullSwipe: false) {
@@ -78,13 +78,21 @@ struct WorkoutTemplatesView: View {
                     }
                     .listRowBackground(PhonePalette.surface)
 
-                    Section("Build a workout") {
+                    Section("Your library") {
                         Button {
                             showingLibrary = true
                         } label: {
-                            Label("Exercise Library", systemImage: "books.vertical")
+                            ForgeWorkoutRow(title: "Exercises", detail: "Search by muscle or equipment")
                         }
-                        .accessibilityIdentifier("train.exerciseLibrary")
+                        .accessibilityIdentifier("exercise.library")
+                        NavigationLink {
+                            PhoneWorkoutLogView(store: workouts).toolbar(.visible, for: .navigationBar)
+                                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
+                        } label: {
+                            ForgeWorkoutRow(title: "Workout history", detail: "Review a session")
+                        }
+                        Button("New routine", systemImage: "plus", action: makeDraft)
+                            .accessibilityIdentifier("templates.add")
                     }
                     .listRowBackground(PhonePalette.surface)
                 }
@@ -99,20 +107,25 @@ struct WorkoutTemplatesView: View {
             }
         }
         .raydiunScreen()
-        .navigationTitle("Train")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Exercise Library", systemImage: "books.vertical") { showingLibrary = true }
-                    .accessibilityIdentifier("exercise.library")
-            }
-            if templates != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Add Template", systemImage: "plus", action: makeDraft)
-                        .accessibilityIdentifier("templates.add")
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showingPreview) {
+            if let preview {
+                ForgeRoutinePreview(routine: preview, library: library, lastLoad: { id in
+                    workouts.completed.flatMap(\.exercises).filter { $0.performance.exerciseId == id }
+                        .flatMap(\.sets).first { $0.confirmed && $0.weight != nil }?.weight
+                }, edit: { draft = preview }) {
+                    showingPreview = false
+                    startRoutine(preview.id)
                 }
+                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
             }
         }
+        .navigationDestination(isPresented: $showingImport) {
+            ForgeImportHistoryView(store: workouts)
+                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
+        }
         .task {
+            library.loadIfNeeded()
             if templates == nil && !loadFailed { load() }
         }
         .onChange(of: setup.revision) { _, _ in load() }
@@ -227,6 +240,7 @@ struct WorkoutTemplatesView: View {
             updated.append(template)
         }
         try persist(updated)
+        if preview?.id == template.id { preview = template }
         draft = nil
     }
 

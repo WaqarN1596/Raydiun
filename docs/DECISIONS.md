@@ -89,3 +89,9 @@
 - A saved weekly split applies from its effective local date. Existing date-specific choices take precedence, and skipping a date suppresses that day's recurring workout. A later split version preserves earlier schedule lookups. Templates are upserted by draft ID before activation so the same save can be retried.
 - The first-workout walkthrough advances using committed journal entries and selection of the Log tab. It uses the normal manual workout flow.
 - Required Apple, Google, and email sign-up is deferred to a separate batch.
+
+### ADR-012 — Forge V4 iPhone presentation and local history
+- The Forge branch opens to Today. Its dark palette, typography, icons, and layout come from the V4 Figma file. Each tab retains its SwiftUI navigation stack. The dock and separate Forge control use Apple Liquid Glass where available.
+- A scheduled workout starts directly from Today. An empty workout can adopt a routine before any exercises have been added. Planned set totals, session notes, set options, and exercise substitutions are journal entries. Existing journals decode with optional fields absent.
+- File import previews CSV and version 1 JSON on device. It maps recognized exercises to existing library IDs and preserves unmatched names. A single atomic write imports new sessions and skips IDs already present, preserving corrections and active sessions. The CSV fallback weight unit requires an explicit selection.
+- The Figma route inventory describes prototype coverage. Preview screens for unsupported capabilities keep sample state outside the workout journal.

@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F04000000000000000000012 = {isa = PBXBuildFile; fileRef = F04000000000000000000002; };
+		F04000000000000000000011 = {isa = PBXBuildFile; fileRef = F04000000000000000000001; };
 		BA6900000000000000000012 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000002; };
 		BA6900000000000000000011 /* iOS/Features/Setup/TrainingSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000001; };
 		BA6900000000000000000010 /* iOS/Data/TrainingSetupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000000; };
@@ -64,6 +66,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F04000000000000000000002 = {isa = PBXFileReference; path = "iOS/Resources/Inter-LICENSE.txt"; sourceTree = "<group>"; };
+		F04000000000000000000001 = {isa = PBXFileReference; path = "iOS/Resources/InterVariable.ttf"; sourceTree = "<group>"; };
 		BA6900000000000000000002 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = iOS/Resources/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		BA6900000000000000000001 /* iOS/Features/Setup/TrainingSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Setup/TrainingSetupView.swift; sourceTree = "<group>"; };
 		BA6900000000000000000000 /* iOS/Data/TrainingSetupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Data/TrainingSetupStore.swift; sourceTree = "<group>"; };
@@ -138,6 +142,8 @@
 				B10000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift */,
 				BA6900000000000000000002 /* LaunchScreen.storyboard */,
 				A00000000000000000000016 /* iOS/Resources/Assets.xcassets */,
+				F04000000000000000000002 /* Inter-LICENSE.txt */,
+				F04000000000000000000001 /* InterVariable.ttf */,
 			);
 			name = Raydiun;
 			sourceTree = "<group>";
@@ -288,6 +294,8 @@
 			files = (
 				BA6900000000000000000012 /* LaunchScreen.storyboard in Resources */,
 				A0000000000000000000001D /* iOS/Resources/Assets.xcassets in Resources */,
+				F04000000000000000000012 /* Inter-LICENSE.txt in Resources */,
+				F04000000000000000000011 /* InterVariable.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
