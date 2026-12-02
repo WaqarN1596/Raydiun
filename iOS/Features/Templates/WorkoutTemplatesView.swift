@@ -1,19 +1,15 @@
 import SwiftUI
 
 struct WorkoutTemplatesView: View {
-    @Environment(\.calendar) private var calendar
-    @AppStorage(PhoneSchedule.storageKey) private var scheduleData = Data()
-
     let setup: TrainingSetupStore
     let workoutActive: Bool
     let workouts: PhoneWorkoutStore
     let startRoutine: (UUID) -> Void
     let openWorkout: () -> Void
+    let addToWorkout: (ExerciseDefinition) -> Void
     let showDetail: (Bool) -> Void
-    let openPlannedDay: (Date) -> Void
     private let store = WorkoutTemplateStore.local
     @State private var library = ExerciseLibrary()
-    @State private var showingLibrary = false
     @State private var templates: [WorkoutTemplate]?
     @State private var loadFailed = false
     @State private var draft: WorkoutTemplate?
@@ -24,90 +20,58 @@ struct WorkoutTemplatesView: View {
     @State private var saveFailed = false
 
     var body: some View {
-        Group {
-            if let templates {
-                List {
-                    Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("YOUR TRAINING SPACE").font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
-                            HStack {
-                                ForgeScreenTitle("Train")
-                                Button("Import ›") { showingImport = true }
-                                    .foregroundStyle(PhonePalette.action)
-                            }
-                            .padding(.bottom, 12)
-                            Button(workoutActive ? "Resume workout" : "Start empty workout", action: openWorkout)
-                                .buttonStyle(ForgeActionStyle())
-                        }
-                            .accessibilityIdentifier("train.workout")
-                            .frame(maxWidth: .infinity, alignment: .leading)
+        ForgeScroll(spacing: 22) {
+            ForgeHeader(title: "Train", eyebrow: "YOUR TRAINING SPACE") {
+                Button("Import ›") { showingImport = true }
+                    .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
+                    .accessibilityIdentifier("train.import")
+            }
+            Button(workoutActive ? "Resume workout" : "Start empty workout", action: openWorkout)
+                .buttonStyle(ForgeActionStyle())
+                .accessibilityIdentifier("train.workout")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Recent & favorites").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                if let templates {
+                    if templates.isEmpty { emptyRoutines }
+                    ForEach(recentRoutines(templates)) { template in
+                        routineButton(template)
                     }
-                    .listRowBackground(Color.clear)
-                    scheduledWorkouts(templates)
-
-                    Section("Recent & favorites") {
-                        if templates.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("No templates").font(.headline)
-                                Text("Create a template to plan your next workout.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                Button("New Template", systemImage: "plus", action: makeDraft)
-                                    .buttonStyle(.borderedProminent)
-                                    .accessibilityIdentifier("templates.empty.add")
-                            }
-                            .padding(.vertical, 8)
-                        }
-
-                        ForEach(templates) { template in
-                            Button {
-                                preview = template
-                                showingPreview = true
-                            } label: {
-                                ForgeWorkoutRow(title: template.name,
-                                                detail: "\(template.exercises.count) exercises · \(template.exercises.reduce(0) { $0 + $1.targetSets }) sets")
-                            }
-                            .buttonStyle(.plain)
-                            .swipeActions(allowsFullSwipe: false) {
-                                Button("Delete", role: .destructive) { pendingDeletion = template }
-                            }
-                            .accessibilityAction(named: Text("Delete template")) {
-                                pendingDeletion = template
-                            }
-                        }
-                    }
-                    .listRowBackground(PhonePalette.surface)
-
-                    Section("Your library") {
-                        Button {
-                            showingLibrary = true
-                        } label: {
-                            ForgeWorkoutRow(title: "Exercises", detail: "Search by muscle or equipment")
-                        }
-                        .accessibilityIdentifier("exercise.library")
-                        NavigationLink {
-                            PhoneWorkoutLogView(store: workouts).toolbar(.visible, for: .navigationBar)
-                                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
-                        } label: {
-                            ForgeWorkoutRow(title: "Workout history", detail: "Review a session")
-                        }
-                        Button("New routine", systemImage: "plus", action: makeDraft)
-                            .accessibilityIdentifier("templates.add")
-                    }
-                    .listRowBackground(PhonePalette.surface)
+                } else if loadFailed {
+                    Text("Routines couldn’t load.").foregroundStyle(PhonePalette.muted)
+                    Button("Try again", action: load)
+                } else {
+                    ProgressView("Loading routines")
                 }
-            } else if loadFailed {
-                ContentUnavailableView {
-                    Label("Templates couldn’t load", systemImage: "exclamationmark.triangle")
-                } actions: {
-                    Button("Try Again", action: load)
-                }
-            } else {
-                ProgressView("Loading templates")
+            }.padding(.top, 8)
+            Divider().overlay(PhonePalette.line)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Your library").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                NavigationLink {
+                    allRoutines.onAppear { showDetail(true) }
+                } label: {
+                    ForgeWorkoutRow(title: "All routines", detail: "\(templates?.count ?? 0) saved routines")
+                }.buttonStyle(.plain).accessibilityIdentifier("train.routines")
+                NavigationLink {
+                    ExerciseLibraryView(library: library, store: workouts, addToWorkout: addToWorkout)
+                        .onAppear { showDetail(true) }
+                } label: {
+                    ForgeWorkoutRow(title: "Exercises", detail: "Search the catalog by name or muscle")
+                }.buttonStyle(.plain).accessibilityIdentifier("exercise.library")
+                NavigationLink {
+                    ForgeHistoryView(store: workouts, back: "Train")
+                        .onAppear { showDetail(true) }
+                } label: {
+                    ForgeWorkoutRow(title: "Workout history", detail: "Review a saved session")
+                }.buttonStyle(.plain)
             }
         }
-        .raydiunScreen()
-        .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            showDetail(false)
+            load()
+            library.load()
+        }
         .navigationDestination(isPresented: $showingPreview) {
             if let preview {
                 ForgeRoutinePreview(routine: preview, library: library, lastLoad: { id in
@@ -117,25 +81,15 @@ struct WorkoutTemplatesView: View {
                     showingPreview = false
                     startRoutine(preview.id)
                 }
-                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
+                .onAppear { showDetail(true) }
             }
         }
         .navigationDestination(isPresented: $showingImport) {
-            ForgeImportHistoryView(store: workouts)
-                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
-        }
-        .task {
-            library.loadIfNeeded()
-            if templates == nil && !loadFailed { load() }
+            ForgeImportHub(store: workouts).onAppear { showDetail(true) }
         }
         .onChange(of: setup.revision) { _, _ in load() }
         .sheet(item: $draft) { template in
             WorkoutTemplateEditor(template: template, library: library, onSave: save)
-        }
-        .sheet(isPresented: $showingLibrary) {
-            NavigationStack {
-                ExerciseLibraryView(library: library)
-            }
         }
         .confirmationDialog(
             "Delete template?", isPresented: Binding(
@@ -147,11 +101,8 @@ struct WorkoutTemplatesView: View {
         ) { template in
             Button("Delete Template", role: .destructive) {
                 guard let templates else { return }
-                do {
-                    try persist(templates.filter { $0.id != template.id })
-                } catch {
-                    saveFailed = true
-                }
+                do { try persist(templates.filter { $0.id != template.id }) }
+                catch { saveFailed = true }
             }
         } message: { template in
             Text("“\(template.name)” will be removed from your templates.")
@@ -163,60 +114,60 @@ struct WorkoutTemplatesView: View {
         }
     }
 
-    @ViewBuilder
-    private func scheduledWorkouts(_ templates: [WorkoutTemplate]) -> some View {
-        let today = Date()
-        let week = PhoneSchedule.week(containing: today, calendar: calendar)
-        let schedule = PhoneSchedule.decode(scheduleData) ?? [:]
-        let planned = week.compactMap { day -> (Date, WorkoutTemplate)? in
-            let id = schedule[PhoneSchedule.key(for: day, calendar: calendar)]
-                ?? setup.recurringTemplate(on: day, calendar: calendar)
-            guard let id, let template = templates.first(where: { $0.id == id }) else { return nil }
-            return (day, template)
+    private var emptyRoutines: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("No templates").font(ForgeType.font(17, weight: .semibold))
+            Text("Create a routine to plan your next workout.")
+                .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
+            Button("New Template", systemImage: "plus", action: makeDraft)
+                .accessibilityIdentifier("templates.empty.add")
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
+    }
 
-        if let next = planned.first(where: { $0.0 >= calendar.startOfDay(for: today) }) {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Next planned workout").font(.caption.weight(.semibold))
-                    Text(next.1.name).font(.title2.bold())
-                    Text(next.0.formatted(.dateTime.weekday(.wide).month().day()))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Button("View Workout", systemImage: "chevron.right") { openPlannedDay(next.0) }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(.vertical, 10)
-                .listRowBackground(PhonePalette.badge)
+    private var allRoutines: some View {
+        List {
+            if let templates {
+                if templates.isEmpty { emptyRoutines.listRowBackground(PhonePalette.canvas) }
+                ForEach(templates) { routineButton($0).listRowBackground(PhonePalette.canvas) }
+                Button("New routine", systemImage: "plus", action: makeDraft)
+                    .listRowBackground(PhonePalette.canvas)
+                    .accessibilityIdentifier("templates.add")
+            } else {
+                Button("Retry loading routines", action: load)
             }
         }
+        .listStyle(.plain)
+        .raydiunScreen()
+        .navigationTitle("All routines")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
 
-        Section("This week") {
-            if planned.isEmpty {
-                Text("No workouts planned this week")
-                    .foregroundStyle(.secondary)
-            }
+    private func recentRoutines(_ templates: [WorkoutTemplate]) -> [WorkoutTemplate] {
+        let used = workouts.completed.compactMap(\.session.templateId)
+        var seen = Set<UUID>()
+        let ordered = (used + templates.map(\.id)).filter { seen.insert($0).inserted }
+        return Array(ordered.compactMap { id in templates.first { $0.id == id } }.prefix(3))
+    }
 
-            ForEach(week, id: \.self) { day in
-                if let template = planned.first(where: { $0.0 == day })?.1 {
-                    Button {
-                        openPlannedDay(day)
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading) {
-                                Text(template.name).font(.headline)
-                                Text(day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "calendar")
-                        }
-                    }
-                }
-            }
+    private func routineButton(_ template: WorkoutTemplate) -> some View {
+        let last = workouts.completed.first { $0.session.templateId == template.id }?.session.endedAt
+        let detail = "\(template.exercises.count) exercises · \(template.exercises.reduce(0) { $0 + $1.targetSets }) sets"
+            + (last.map { " · " + $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "")
+        return Button {
+            preview = template
+            showingPreview = true
+        } label: {
+            ForgeWorkoutRow(title: template.name, detail: detail)
         }
-        .listRowBackground(PhonePalette.surface)
+        .buttonStyle(.plain)
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Delete", role: .destructive) { pendingDeletion = template }
+        }
+        .accessibilityAction(named: Text("Delete template")) { pendingDeletion = template }
     }
 
     private func load() {
@@ -224,6 +175,7 @@ struct WorkoutTemplatesView: View {
             templates = try store.load()
             loadFailed = false
         } catch {
+            templates = nil
             loadFailed = true
         }
     }

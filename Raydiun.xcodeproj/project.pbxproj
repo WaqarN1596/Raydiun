@@ -32,6 +32,12 @@
 		B20000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift */; };
 		B20000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift */; };
 		B20000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift */; };
+		B20000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift */; };
+		B20000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift */; };
+		B2000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift */; };
+		B2000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */; };
+		B2000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */; };
+		B2000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +96,12 @@
 		B10000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Data/PhoneWorkoutStore.swift; sourceTree = "<group>"; };
 		B10000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Workout/PhoneWorkoutView.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Insights/TrainingInsights.swift; sourceTree = "<group>"; };
+		B10000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Import/ForgeImportView.swift; sourceTree = "<group>"; };
+		B10000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Plan/ForgePlanView.swift; sourceTree = "<group>"; };
+		B1000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Insights/ForgeIntelligenceView.swift; sourceTree = "<group>"; };
+		B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Atlas/ForgeAtlasView.swift; sourceTree = "<group>"; };
+		B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Progress/ForgeProgressView.swift; sourceTree = "<group>"; };
+		B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Profile/ForgeProfileView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +152,12 @@
 				B10000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift */,
 				B10000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift */,
 				B10000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift */,
+				B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */,
+				B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */,
+				B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */,
+				B1000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift */,
+				B10000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift */,
+				B10000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift */,
 				BA6900000000000000000002 /* LaunchScreen.storyboard */,
 				A00000000000000000000016 /* iOS/Resources/Assets.xcassets */,
 				F04000000000000000000002 /* Inter-LICENSE.txt */,
@@ -335,6 +353,12 @@
 				B20000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift in Sources */,
 				B20000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift in Sources */,
 				B20000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift in Sources */,
+				B2000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift in Sources */,
+				B2000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift in Sources */,
+				B2000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift in Sources */,
+				B2000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift in Sources */,
+				B20000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift in Sources */,
+				B20000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift in Sources */,
 				A00000000000000000000018 /* Shared/Domain/WorkoutModels.swift in Sources */,
 				A00000000000000000000019 /* Shared/Domain/WorkoutEvent.swift in Sources */,
 				A0000000000000000000001A /* Shared/UI/EmptyScreen.swift in Sources */,

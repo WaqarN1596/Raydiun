@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct TodayView: View {
     @Environment(\.calendar) private var calendar
@@ -96,7 +95,7 @@ struct TodayView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showingPreview) {
             if let preview {
-                ForgeRoutinePreview(routine: preview, library: library, lastLoad: history.lastLoad(for:)) {
+                ForgeRoutinePreview(routine: preview, library: library, lastLoad: history.lastLoad(for:), back: "Today") {
                     showingPreview = false
                     openWorkout(preview.id)
                 }
@@ -130,14 +129,22 @@ struct TodayView: View {
     }
 
     @ViewBuilder private var rhythm: some View {
-        if case .flexible = state {
+        if usesTrainingSpaceLabel {
             Text("YOUR TRAINING SPACE").font(ForgeType.font(12, relativeTo: .caption))
-                .foregroundStyle(PhonePalette.muted).frame(minHeight: 58)
+                .foregroundStyle(PhonePalette.muted)
+                .padding(.top, 14).frame(minHeight: 58, alignment: .topLeading)
         } else if typeSize.isAccessibilitySize {
             ScrollView(.horizontal) { HStack(spacing: 4) { dayCells } }
                 .scrollIndicators(.hidden)
         } else {
             HStack(spacing: 4) { dayCells }
+        }
+    }
+
+    private var usesTrainingSpaceLabel: Bool {
+        switch state {
+        case .first, .flexible: true
+        default: false
         }
     }
 
@@ -174,7 +181,11 @@ struct TodayView: View {
             heroTitle("SESSION IN PROGRESS", workout.title) {
                 HStack(spacing: 4) {
                     Text(workout.session.startedAt, style: .timer).fixedSize()
-                    Text("elapsed · \(workout.confirmedSets.count) sets confirmed")
+                    if let planned = workout.plannedSetCount, planned > 0 {
+                        Text("elapsed · \(workout.confirmedSets.count) of \(planned) sets")
+                    } else {
+                        Text("elapsed · \(workout.confirmedSets.count) sets confirmed")
+                    }
                 }
             }
             primary("Resume workout") { openWorkout(nil) }
@@ -244,7 +255,7 @@ struct TodayView: View {
     private var rule: some View { Rectangle().fill(PhonePalette.line).frame(height: 1) }
 
     private var intelligence: some View {
-        let first = !store.completed.contains { !$0.confirmedSets.isEmpty }
+        let first = if case .first = state { true } else { false }
         return VStack(alignment: .leading, spacing: 10) {
             Text("TRAINING INTELLIGENCE").font(ForgeType.font(12, relativeTo: .caption, weight: .semibold))
                 .foregroundStyle(PhonePalette.action)
@@ -263,7 +274,9 @@ struct TodayView: View {
             HStack {
                 Text("Training balance").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
                 Spacer()
-                Button("Explore atlas ›", action: store.completed.contains { !$0.confirmedSets.isEmpty } ? openAtlas : openProgress)
+                Button("Explore atlas ›", action: {
+                    if case .first = state { openProgress() } else { openAtlas() }
+                })
                     .buttonStyle(.plain).font(ForgeType.font(13, relativeTo: .footnote)).foregroundStyle(PhonePalette.action)
             }
             ForgeBalanceCard(store: store, library: library, referenceDate: selectedDate)
@@ -273,24 +286,30 @@ struct TodayView: View {
     private func activeDetails(_ workout: PhoneWorkoutSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Today’s training").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
+            let count = workout.confirmedSets.count
+            if max(count, workout.plannedSetCount ?? 0) > 0 {
+                ForgeSetStrip(count: max(count, workout.plannedSetCount ?? 0), confirmed: count)
+            }
             ForEach(workout.exercises.prefix(3)) { exercise in
                 Button { openWorkout(nil) } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(exercise.name).font(ForgeType.font(17))
-                            Text("\(exercise.sets.filter(\.confirmed).count) sets confirmed")
-                                .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(PhonePalette.muted)
-                    }
-                    .frame(minHeight: 54)
+                    let confirmed = exercise.sets.filter(\.confirmed).count
+                    ForgeWorkoutRow(title: exercise.name, detail: confirmed == 0 ? "Up next" : "\(confirmed) sets confirmed")
                 }.buttonStyle(.plain)
             }
-            if workout.restEnd != nil {
-                Button("Open rest timer  ›", action: openRest)
-                    .foregroundStyle(PhonePalette.action)
+            if let end = workout.restEnd, end > .now {
+                Divider().overlay(PhonePalette.line)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(workout.title).font(ForgeType.font(17, weight: .semibold))
+                    HStack(spacing: 4) {
+                        Text("Rest ·")
+                        Text(end, style: .timer).monospacedDigit()
+                    }
+                    .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
+                    Button("Open rest timer  ›", action: openRest)
+                        .font(ForgeType.font(13)).foregroundStyle(PhonePalette.action)
+                }
             }
+
         }
     }
 
@@ -323,56 +342,78 @@ struct ForgeRoutinePreview: View {
     let routine: WorkoutTemplate
     let library: ExerciseLibrary
     let lastLoad: (UUID) -> WorkoutWeight?
+    var back = "Train / Routine"
     var edit: (() -> Void)? = nil
     let start: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(routine.name).font(ForgeType.font(34, relativeTo: .largeTitle, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(routine.exercises.count) exercises · \(routine.exercises.reduce(0) { $0 + $1.targetSets }) sets")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                ForgeSetStrip(count: routine.exercises.reduce(0) { $0 + $1.targetSets }, confirmed: 0)
+        let exercises = routine.exercises.sorted { $0.position < $1.position }
+        ForgeScroll(spacing: 18) {
+            ForgePageHeader(title: routine.name, back: back)
+            Text("\(exercises.count) exercises · \(exercises.reduce(0) { $0 + $1.targetSets }) sets")
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            let displayed = Array(exercises.prefix(32))
+            HStack(spacing: 10) {
+                ForEach(displayed) { exercise in
+                    ForgeSetStrip(count: exercise.targetSets, confirmed: 0, segmentWidth: 14)
+                        .accessibilityHidden(true)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 3).padding(.top, 4)
+            HStack {
                 Text("Exercises").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                ForEach(routine.exercises.sorted { $0.position < $1.position }) { item in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(library.name(for: item.exerciseId)).font(ForgeType.font(17))
-                        let load = lastLoad(item.exerciseId).map {
-                            " · " + $0.value(in: item.preferredWeightUnit).formatted(.number.precision(.fractionLength(0...2))) + " " + item.preferredWeightUnit.rawValue
-                        } ?? ""
-                        Text("\(item.targetSets) × \(item.repMin)–\(item.repMax)" + load)
-                            .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
-                    }.frame(minHeight: 48, alignment: .topLeading)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let edit {
+                    Button("Edit routine", action: edit).font(ForgeType.font(14, weight: .semibold))
+                }
+            }.padding(.top, 10)
+            VStack(spacing: 12) {
+                ForEach(exercises) { item in
+                    let title = library.name(for: item.exerciseId)
+                    let detail = exerciseDetail(item)
+                    if let exercise = library.exercises?.first(where: { $0.id == item.exerciseId }) {
+                        NavigationLink {
+                            ForgeExerciseDetail(exercise: exercise, library: library, back: routine.name)
+                        } label: {
+                            ForgeWorkoutRow(title: title, detail: detail)
+                        }.buttonStyle(.plain)
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(title).font(ForgeType.font(17))
+                            Text(detail).font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
+                        }.frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .navigationTitle("Routine")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            if let edit {
-                ToolbarItem(placement: .topBarTrailing) { Button("Edit routine", action: edit) }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            Button("Start workout", action: start).buttonStyle(ForgeActionStyle())
-                .padding(.horizontal, 24).padding(.bottom, 12).background(PhonePalette.canvas)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Start workout", action: start).buttonStyle(ForgeActionStyle()).forgeFooter()
         }
     }
+
+    private func exerciseDetail(_ item: TemplateExercise) -> String {
+        let reps = item.repMin == item.repMax ? String(item.repMin) : "\(item.repMin)–\(item.repMax)"
+        let detail = "\(item.targetSets) × \(reps)"
+        guard let weight = lastLoad(item.exerciseId) else { return detail }
+        let unit = item.preferredWeightUnit
+        let amount = weight.value(in: unit).formatted(.number.precision(.fractionLength(0...2)))
+        return "\(detail) · \(amount) \(unit.rawValue)"
+    }
+
 }
 
 struct ForgeSetStrip: View {
     let count: Int
     let confirmed: Int
+    var segmentWidth: CGFloat? = nil
 
     var body: some View {
         HStack(spacing: 3) {
             ForEach(0..<min(max(count, 0), 32), id: \.self) { index in
                 RoundedRectangle(cornerRadius: 4)
                     .fill(index < confirmed ? PhonePalette.action : PhonePalette.line)
+                    .frame(maxWidth: segmentWidth)
                     .frame(height: 26)
             }
         }
@@ -447,158 +488,8 @@ struct ForgeBalanceCard: View {
     }
 }
 
-private func forgeMuscleTotals(_ workouts: [PhoneWorkoutSummary], catalog: [ExerciseDefinition]) -> [(key: String, value: Int)] {
-    let categories = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0.movementCategory) })
-    var totals: [String: Int] = [:]
-    for exercise in workouts.flatMap(\.exercises) {
-        let count = exercise.sets.filter { $0.confirmed && $0.kind != .warmUp }.count
-        guard count > 0 else { continue }
-        totals[exercise.performance.exerciseId.flatMap { categories[$0] } ?? "Uncategorized", default: 0] += count
-    }
-    return totals.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-}
-
-struct ForgeAtlasView: View {
-    let store: PhoneWorkoutStore
-    @Environment(\.calendar) private var calendar
-    @State private var library = ExerciseLibrary()
-    @State private var period = Period.week
-    @State private var allGroups = false
-
-    private enum Period: String, CaseIterable {
-        case week = "7 days", month = "30 days", session = "Session"
-    }
-
-    private var rows: [(key: String, value: Int)] {
-        if period == .session {
-            return forgeMuscleTotals(Array(store.completed.prefix(1)), catalog: library.exercises ?? [])
-        }
-        let first = calendar.date(byAdding: .day, value: period == .week ? -6 : -29, to: calendar.startOfDay(for: .now)) ?? .now
-        return forgeMuscleTotals(
-            store.completed.filter { $0.session.endedAt.map { $0 >= first } ?? false },
-            catalog: library.exercises ?? []
-        )
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForgeScreenTitle("Muscle Atlas")
-                Picker("Period", selection: $period) {
-                    ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented)
-                HStack(spacing: 8) {
-                    anatomy("AtlasAnterior", label: "FRONT")
-                    anatomy("AtlasPosterior", label: "BACK")
-                }
-                .frame(maxWidth: .infinity).padding(20)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                Text("ESTIMATED SET CONTRIBUTION")
-                    .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                if rows.isEmpty {
-                    Text("Log a workout to see estimated set contribution.")
-                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                } else {
-                    ForEach(Array(rows.prefix(3)), id: \.key) { row in
-                        VStack(spacing: 8) {
-                            LabeledContent(row.key, value: "\(row.value) sets").font(ForgeType.font(15))
-                            ProgressView(value: Double(row.value), total: Double(rows.first?.value ?? 1))
-                                .tint(PhonePalette.action)
-                        }
-                    }
-                }
-                Text("Illustration is schematic. Bars estimate sets from logged exercises, not activation or recovery.")
-                    .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
-            }.padding(.horizontal, 24)
-        }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { library.loadIfNeeded() }
-        .navigationDestination(isPresented: $allGroups) {
-            List {
-                ForEach(rows, id: \.key) { row in
-                    LabeledContent(row.key, value: "\(row.value) sets")
-                }
-            }.raydiunScreen().navigationTitle("Muscle groups")
-        }
-        .safeAreaInset(edge: .bottom) {
-            Button("View all muscle groups") { allGroups = true }
-                .buttonStyle(ForgeActionStyle()).padding(.horizontal, 24).padding(.bottom, 12)
-                .background(PhonePalette.canvas)
-        }
-    }
-
-    private func anatomy(_ asset: String, label: String) -> some View {
-        VStack(spacing: 12) {
-            Image(asset).accessibilityHidden(true)
-            Text(label).font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
-        }
-    }
-}
-
-struct ForgeIntelligenceView: View {
-    let store: PhoneWorkoutStore
-    let openProgress: () -> Void
-    let openCoach: () -> Void
-    @State private var showingEvidence = false
-
-    private var latest: PhoneWorkoutSummary? { store.completed.first { !$0.confirmedSets.isEmpty } }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForgeScreenTitle("Training intelligence")
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("BUILT FROM YOUR TRAINING LOG")
-                            .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                        Spacer()
-                        Button("All insights ›") { showingEvidence = true }
-                            .font(ForgeType.font(13, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                    }
-                    Text("What matters for your next session.")
-                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                }
-                Divider().overlay(PhonePalette.line)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("REVIEW · CONFIRMED SETS")
-                        .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                    Text(latest?.title ?? "Build your baseline").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    Text(latest.map { "\($0.confirmedSets.count) confirmed sets in your latest session." } ??
-                         "Your training insights will appear as you log workouts.")
-                        .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
-                    Button("Review evidence ›") { showingEvidence = true }
-                        .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                NavigationLink {
-                    ForgeAtlasView(store: store)
-                } label: {
-                    ForgeWorkoutRow(title: "Training balance", detail: "Weekly sets by muscle group")
-                }.buttonStyle(.plain)
-                Divider().overlay(PhonePalette.line)
-                Button(action: openProgress) {
-                    ForgeWorkoutRow(title: "Strength trend", detail: "Compare confirmed sets across sessions")
-                }.buttonStyle(.plain)
-                Divider().overlay(PhonePalette.line)
-                Button(action: openCoach) {
-                    ForgeWorkoutRow(title: "Ask FORGE", detail: "Review your local training report")
-                }.buttonStyle(.plain)
-            }.padding(.horizontal, 24)
-        }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showingEvidence) {
-            PhoneWorkoutLogView(store: store, workoutID: latest?.id)
-        }
-    }
-}
-
 @MainActor
-private struct HomeTrainingHistory {
+struct HomeTrainingHistory {
     let store: PhoneWorkoutStore
     let calendar: Calendar
 
@@ -657,254 +548,5 @@ enum PhoneSchedule {
         gregorian.timeZone = calendar.timeZone
         let day = gregorian.dateComponents([.year, .month, .day], from: date)
         return "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
-    }
-}
-
-struct ForgePlanView: View {
-    @Binding var selectedDate: Date
-    let setup: TrainingSetupStore
-    let store: PhoneWorkoutStore
-    let isVisible: Bool
-    let openSetup: () -> Void
-    @Environment(\.calendar) private var calendar
-    @AppStorage(PhoneSchedule.storageKey) private var scheduleData = Data()
-    @State private var templates: [WorkoutTemplate] = []
-    @State private var editingDay: Day?
-    @State private var failure: String?
-
-    private struct Day: Identifiable {
-        let date: Date
-        var id: Date { date }
-    }
-
-    private var week: [Date] {
-        var monday = calendar
-        monday.firstWeekday = 2
-        return PhoneSchedule.week(containing: selectedDate, calendar: monday)
-    }
-
-    private var completedDays: Int {
-        week.filter { day in
-            guard let routine = routine(on: day) else { return false }
-            return store.completed.contains {
-                $0.session.templateId == routine.id && !$0.confirmedSets.isEmpty
-                    && calendar.isDate($0.session.endedAt ?? $0.session.startedAt, inSameDayAs: day)
-            }
-        }.count
-    }
-
-    private func routine(on date: Date) -> WorkoutTemplate? {
-        let id = PhoneSchedule.decode(scheduleData)?[PhoneSchedule.key(for: date, calendar: calendar)]
-            ?? setup.recurringTemplate(on: date, calendar: calendar)
-        return templates.first { $0.id == id }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("YOUR TRAINING WEEK").font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
-                HStack {
-                    ForgeScreenTitle("Plan")
-                    Button("Goals ›", action: openSetup)
-                        .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                }
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        ForEach(week, id: \.self) { day in
-                            Button {
-                                selectedDate = day
-                            } label: {
-                                VStack(spacing: 5) {
-                                    Text(day.formatted(.dateTime.weekday(.narrow))).font(ForgeType.font(11))
-                                    Text(day.formatted(.dateTime.day())).font(ForgeType.font(17, weight: .semibold))
-                                    Circle().fill(routine(on: day) == nil ? PhonePalette.line : PhonePalette.action)
-                                        .frame(width: 5, height: 5)
-                                }
-                                .frame(minWidth: 46, minHeight: 58)
-                                .foregroundStyle(calendar.isDate(day, inSameDayAs: selectedDate) ? PhonePalette.action : PhonePalette.ink)
-                                .background(PhonePalette.surface, in: .rect(cornerRadius: 12))
-                            }.buttonStyle(.plain)
-                                .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
-                        }
-                    }
-                }.scrollIndicators(.hidden)
-                let planned = week.filter { routine(on: $0) != nil }.count
-                LabeledContent("Sessions planned", value: planned.formatted())
-                    .font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                ProgressView(value: Double(completedDays), total: Double(max(planned, 1)))
-                    .tint(PhonePalette.action)
-                    .accessibilityLabel("\(completedDays) of \(planned) planned sessions completed")
-                HStack {
-                    Text("This week").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    Spacer()
-                    DatePicker("Edit week", selection: $selectedDate, displayedComponents: .date)
-                        .labelsHidden().accessibilityLabel("Choose training week")
-                }
-                ForEach(week, id: \.self) { date in
-                    Button {
-                        editingDay = Day(date: date)
-                    } label: {
-                        let count = store.completed.filter {
-                            !$0.confirmedSets.isEmpty && calendar.isDate($0.session.endedAt ?? $0.session.startedAt, inSameDayAs: date)
-                        }.count
-                        let routine = routine(on: date)
-                        ForgeWorkoutRow(
-                            title: date.formatted(.dateTime.weekday(.abbreviated).day()) + "  ·  " + (routine?.name ?? "Rest"),
-                            detail: count > 0 ? "\(count) completed" : routine.map { "\($0.exercises.count) exercises" } ?? "Planned recovery"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(calendar.isDateInToday(date) ? "plan.day.today" : "plan.day")
-                }
-            }.frame(maxWidth: 560).padding(.horizontal, 24).padding(.bottom, 14)
-                .frame(maxWidth: .infinity)
-        }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear(perform: reload)
-        .onChange(of: isVisible) { _, visible in if visible { reload() } }
-        .onChange(of: setup.revision) { _, _ in reload() }
-        .sheet(item: $editingDay) { day in
-            NavigationStack {
-                List {
-                    ForEach(templates) { template in
-                        Button(template.name) { assign(template.id, on: day.date) }
-                    }
-                    if templates.isEmpty {
-                        Text("Create a routine in Train to add it to your plan.")
-                    }
-                    if routine(on: day.date) != nil {
-                        Button("Make rest day", role: .destructive) { assign(nil, on: day.date) }
-                    }
-                }
-                .raydiunScreen()
-                .navigationTitle(day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingDay = nil } } }
-            }
-        }
-        .alert("Plan unavailable", isPresented: Binding(
-            get: { failure != nil }, set: { if !$0 { failure = nil } }
-        )) {
-            Button("OK", role: .cancel) { failure = nil }
-        } message: { Text(failure ?? "") }
-    }
-
-    private func reload() {
-        do { templates = try WorkoutTemplateStore.local.load() }
-        catch { failure = error.localizedDescription }
-    }
-
-    private func assign(_ id: UUID?, on date: Date) {
-        guard var schedule = PhoneSchedule.decode(scheduleData) else {
-            failure = "The saved schedule couldn’t be read."
-            return
-        }
-        schedule[PhoneSchedule.key(for: date, calendar: calendar)] = id
-        do {
-            let updated = try JSONEncoder().encode(schedule)
-            if id == nil { try setup.skip(date, calendar: calendar) }
-            scheduleData = updated
-            editingDay = nil
-        } catch {
-            editingDay = nil
-            failure = error.localizedDescription
-        }
-    }
-}
-
-struct ForgeImportHistoryView: View {
-    let store: PhoneWorkoutStore
-    @State private var library = ExerciseLibrary()
-    @State private var showingPicker = false
-    @State private var defaultCSVUnit: WeightUnit?
-    @State private var preview: PhoneHistoryImport?
-    @State private var confirming = false
-    @State private var imported: Int?
-    @State private var error: String?
-
-    private var existing: Set<UUID> { Set(store.sessions.map(\.id)) }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForgeScreenTitle(imported != nil ? "Import complete" : preview != nil ? "Import preview" : "Import history")
-                if let imported {
-                    Text("\(imported) workouts saved to this device.")
-                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                } else if let preview {
-                    let conflicts = preview.workouts.filter { existing.contains($0.id) }.count
-                    Text("\(preview.workouts.count - conflicts) workouts ready to import")
-                        .font(ForgeType.font(18, weight: .semibold))
-                    if conflicts > 0 {
-                        Text("\(conflicts) existing workouts will be skipped.")
-                            .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                    }
-                    let catalog = library.exercises ?? []
-                    let mapped = preview.workouts.flatMap(\.exercises).map(\.name)
-                    let unmatched = Set(mapped.filter { name in
-                        !catalog.contains { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
-                    })
-                    if !unmatched.isEmpty {
-                        Text("Unmatched exercises will keep their imported names: " + unmatched.sorted().joined(separator: ", "))
-                            .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
-                    }
-                    ForEach(preview.workouts) { workout in
-                        ForgeWorkoutRow(title: workout.title,
-                                        detail: existing.contains(workout.id) ? "Already on this device" :
-                                            "\(workout.exercises.flatMap(\.sets).count) confirmed sets")
-                    }
-                    Button("Import workouts") { confirming = true }
-                        .buttonStyle(ForgeActionStyle()).disabled(preview.workouts.count == conflicts)
-                    Button("Choose another file") { showingPicker = true }
-                } else {
-                    Text("Bring past workouts into your training log.")
-                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                    ForEach(["Heavy", "Strong", "Other CSV"], id: \.self) { source in
-                        Button { showingPicker = true } label: {
-                            ForgeWorkoutRow(title: source, detail: "Review imported exercise names and units")
-                        }.buttonStyle(.plain)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Before importing").font(ForgeType.font(20, weight: .semibold))
-                        Text("Review exercise names, units and duplicates before you confirm.")
-                            .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                        .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                    Picker("If the CSV has no units", selection: $defaultCSVUnit) {
-                        Text("Require units").tag(WeightUnit?.none)
-                        Text("Kilograms").tag(Optional(WeightUnit.kg))
-                        Text("Pounds").tag(Optional(WeightUnit.lb))
-                    }
-                    Button("Choose workout file") { showingPicker = true }.buttonStyle(ForgeActionStyle())
-                    DisclosureGroup("Supported file format") {
-                        Text("CSV requires a start time, exercise name and rep count. Include a weight unit for weighted sets. You can also use a version 1 JSON file with a workouts array. Each workout has id, title, startedAt, endedAt, and exercises. Dates use ISO 8601. Each exercise has name and sets. Sets require reps and can include weight with kilograms and displayUnit (kg or lb).")
-                            .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted).padding(.top, 8)
-                    }
-                }
-                if let error { Text(error).foregroundStyle(.orange) }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
-        }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { library.loadIfNeeded() }
-        .fileImporter(isPresented: $showingPicker, allowedContentTypes: [.commaSeparatedText, .json]) { result in
-            do {
-                preview = try PhoneHistoryImport.read(result.get(), defaultCSVUnit: defaultCSVUnit)
-                error = nil
-            } catch { self.error = error.localizedDescription }
-        }
-        .confirmationDialog("Save workout history?", isPresented: $confirming) {
-            Button("Save to this device") {
-                guard let preview else { return }
-                do {
-                    imported = try store.importHistory(preview, library: library)
-                    self.preview = nil
-                    error = nil
-                } catch { self.error = error.localizedDescription }
-            }
-        } message: {
-            Text("Existing workouts and corrections are preserved.")
-        }
     }
 }

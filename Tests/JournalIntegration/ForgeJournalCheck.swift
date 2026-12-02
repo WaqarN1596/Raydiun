@@ -59,7 +59,16 @@ struct ForgeJournalCheck {
         """
         try Data(contents.utf8).write(to: file)
         let history = try PhoneHistoryImport.read(file)
-        try assert(try restored.importHistory(history, library: library) == 1, "Expected one new workout")
+        do {
+            try restored.importHistory(history, library: library,
+                                       exerciseMatches: ["Unknown exercise": .exercise(UUID())])
+            throw Failure(message: "An invalid exercise match was accepted")
+        } catch is CocoaError {
+            try assert(restored.completed.count == 1, "A failed match imported workouts")
+        }
+        try assert(try restored.importHistory(history, library: library,
+                                              exerciseMatches: ["Unknown exercise": .keepImportedName]) == 1,
+                   "Expected one new workout")
         try assert(try restored.importHistory(history, library: library) == 0, "Import replay added duplicates")
 
         let reopened = PhoneWorkoutStore(fileURL: journal)
@@ -84,7 +93,12 @@ struct ForgeJournalCheck {
         try assert(csvSession.title == "Saturday, Upper" &&
                    csvSession.exercises.first?.sets.count == 2 &&
                    csvSession.exercises.first?.sets.first?.weight?.displayUnit == .lb, "CSV fields did not map")
-        try assert(try reopened.importHistory(csvImport, library: library) == 1, "CSV import did not save")
+        try assert(try reopened.importHistory(csvImport, library: library,
+                                              exerciseMatches: ["Bench Press": .exercise(substitute.id)]) == 1,
+                   "CSV import did not save")
+        let mapped = try unwrap(reopened.completed.first { $0.id == csvSession.id }?.exercises.first)
+        try assert(mapped.name == substitute.name && mapped.performance.exerciseId == substitute.id,
+                   "The confirmed exercise match did not persist")
         try assert(try reopened.importHistory(PhoneHistoryImport.read(csv), library: library) == 0,
                    "Re-importing CSV created a duplicate")
         print("Forge journal checks passed")

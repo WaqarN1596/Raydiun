@@ -11,11 +11,12 @@ struct RaydiunApp: App {
     @State private var showingRoutineFromToday = false
     @State private var trainDetailVisible = false
     @State private var progressDetailVisible = false
+    @State private var planDetailVisible = false
     @State private var showingTrainingIntelligence = false
     @State private var reviewedWorkout: ReviewedWorkout?
     @State private var workoutLaunchError: String?
     @State private var selectedDate = Date()
-    @State private var showingInsights = false
+    @State private var coachOrigin: String?
     @State private var workoutRoute: WorkoutRoute?
     @State private var workoutStore = PhoneWorkoutStore()
     @State private var setup = TrainingSetupStore()
@@ -24,6 +25,7 @@ struct RaydiunApp: App {
     @State private var presentingWalkthroughOffer = false
     @State private var setupError = false
     @Environment(\.calendar) private var calendar
+    private let preferences = RaydiunStorage.preferences
 
     init() {
         if let url = Bundle.main.url(forResource: "InterVariable", withExtension: "ttf") {
@@ -46,8 +48,7 @@ struct RaydiunApp: App {
             .tint(PhonePalette.action)
             .sheet(isPresented: $showingSetup, onDismiss: offerWalkthroughIfNeeded) {
                 TrainingSetupView(store: setup) {
-                    tab = .home
-                    selectedDate = .now
+                    if tab == .home { selectedDate = .now }
                     walkthroughOffer = setup.walkthrough == .inactive && workoutStore.completed.isEmpty
                 }
             }
@@ -63,6 +64,7 @@ struct RaydiunApp: App {
             .onChange(of: workoutStore.active?.id, initial: true) { _, _ in observeWorkout() }
             .onChange(of: workoutStore.active?.confirmedSets.count) { _, _ in observeWorkout() }
             .onChange(of: workoutStore.completed.first?.id) { _, _ in observeWorkout() }
+            .defaultAppStorage(preferences)
         }
     }
 
@@ -81,40 +83,38 @@ struct RaydiunApp: App {
                           openImport: { showingImport = true })
                     .navigationDestination(isPresented: $showingProfile) { profile }
                     .navigationDestination(isPresented: $showingImport) {
-                        ForgeImportHistoryView(store: workoutStore)
+                        ForgeImportHistoryView(store: workoutStore, back: "Today", done: { showingImport = false })
                     }
                     .navigationDestination(isPresented: $showingAtlas) {
-                        ForgeAtlasView(store: workoutStore)
+                        ForgeAtlasView(store: workoutStore, goBack: {
+                            showingAtlas = false
+                            tab = .progress
+                        })
                     }
                     .navigationDestination(isPresented: $showingTrainingIntelligence) {
-                        ForgeIntelligenceView(store: workoutStore, openProgress: {
-                            showingTrainingIntelligence = false
-                            tab = .progress
-                        }, openCoach: { showingInsights = true })
+                        ForgeIntelligenceView(store: workoutStore, openCoach: { coachOrigin = "Training intelligence" })
                     }
                     .navigationDestination(item: $reviewedWorkout) { _ in
                         if let id = reviewedWorkout?.id,
                            let workout = workoutStore.completed.first(where: { $0.id == id }) {
-                            ForgeWorkoutSummary(workout: workout) { reviewedWorkout = nil }
+                            ForgeWorkoutSummary(workout: workout, correctionStore: workoutStore) { reviewedWorkout = nil }
                         }
                     }
             }
             destination(.train) {
                 WorkoutTemplatesView(setup: setup, workoutActive: workoutStore.active != nil, workouts: workoutStore,
                                      startRoutine: { startTodayWorkout($0) },
-                                     openWorkout: { startTodayWorkout(nil) },
-                                     showDetail: { trainDetailVisible = $0 }) { day in
-                    selectedDate = day
-                    tab = .home
-                }
+                                     openWorkout: { startTodayWorkout(nil) }, addToWorkout: addToWorkout,
+                                     showDetail: { trainDetailVisible = $0 })
             }
             destination(.plan) {
                 ForgePlanView(selectedDate: $selectedDate, setup: setup, store: workoutStore,
-                              isVisible: tab == .plan, openSetup: openTrainingSetup)
+                              isVisible: tab == .plan, openSetup: openTrainingSetup,
+                              startRoutine: { startTodayWorkout($0) }, showDetail: { planDetailVisible = $0 })
             }
             destination(.progress) {
                 PhoneWorkoutProgressView(store: workoutStore, startWorkout: { startTodayWorkout(nil) },
-                                         showDetail: { progressDetailVisible = $0 }) {
+                                         showDetail: { progressDetailVisible = $0 }, openCoach: { coachOrigin = "Progress" }) {
                     saveSetup { try setup.viewedLog() }
                 }
             }
@@ -125,7 +125,7 @@ struct RaydiunApp: App {
                     if tab == .home, workoutStore.active != nil {
                         workoutRoute = WorkoutRoute(templateID: nil, showAssistant: true)
                     } else {
-                        showingInsights = true
+                        coachOrigin = tab.label
                     }
                 }
             }
@@ -137,24 +137,25 @@ struct RaydiunApp: App {
         } message: { Text(workoutLaunchError ?? "") }
         .background(PhonePalette.canvas.ignoresSafeArea())
         .tint(PhonePalette.action)
+        .accessibilityHidden(coachOrigin != nil)
         .fullScreenCover(item: $workoutRoute) { route in
             PhoneWorkoutView(store: workoutStore, preferredTemplateID: route.templateID, setup: setup, initiallyShowingRest: route.showRest,
                              initiallyShowingAssistant: route.showAssistant) {
                 saveSetup { try setup.dismissWalkthrough() }
             }
         }
-        .sheet(isPresented: $showingInsights) {
+        .fullScreenCover(isPresented: Binding(
+            get: { coachOrigin != nil }, set: { if !$0 { coachOrigin = nil } }
+        )) {
             NavigationStack {
-                CoachView(store: workoutStore, setup: setup) {
-                    showingInsights = false
+                CoachView(store: workoutStore, setup: setup, back: coachOrigin ?? "Today",
+                          close: { coachOrigin = nil }) {
+                    coachOrigin = nil
                     tab = .progress
                 }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { showingInsights = false }
-                    }
-                }
             }
+            .preferredColorScheme(.dark)
+            .tint(PhonePalette.action)
         }
     }
 
@@ -164,81 +165,17 @@ struct RaydiunApp: App {
             showingProfile || showingImport || showingAtlas || showingTrainingIntelligence
                 || showingRoutineFromToday || reviewedWorkout != nil
         case .train: trainDetailVisible
-        case .plan: false
+        case .plan: planDetailVisible
         case .progress: progressDetailVisible
         }
     }
 
     private var profile: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForgeScreenTitle("Your profile")
-                Text("Personalize how FORGE supports your training.")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("TRAINING DNA").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                    Text("Your training profile").font(ForgeType.font(20, weight: .semibold))
-                    Text("Goals, equipment and learned patterns — yours to control.")
-                        .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
-                    Button("Explore profile ›", action: openTrainingSetup)
-                        .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                        .accessibilityIdentifier("profile.trainingSetup")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                .padding(.top, 14)
-                NavigationLink {
-                    ForgeRivalsPreview()
-                } label: {
-                    ForgeWorkoutRow(title: "FORGE Rivals", detail: "Friends, challenges and shared training")
-                }.buttonStyle(.plain)
-                Button(action: openTrainingSetup) {
-                    ForgeWorkoutRow(title: "Training goals", detail: "Strength, consistency and priorities")
-                }.buttonStyle(.plain)
-                profilePreview("Gym profiles", "Equipment and preferred increments")
-                profilePreview("Notifications", "Training reminders and social updates")
-                NavigationLink {
-                    profileSettings
-                } label: {
-                    ForgeWorkoutRow(title: "Settings & privacy", detail: "Existing app and device settings")
-                }.buttonStyle(.plain)
-            }.padding(.horizontal, 24)
+        ForgeProfileView(store: workoutStore, setup: setup, editSetup: openTrainingSetup,
+                         openCoach: { coachOrigin = "Profile" }) {
+            showingProfile = false
+            startWalkthrough()
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) {
-            Button("Ask FORGE") { showingInsights = true }
-                .buttonStyle(ForgeActionStyle()).padding(.horizontal, 24).padding(.bottom, 12)
-                .background(PhonePalette.canvas)
-        }
-    }
-
-    private func profilePreview(_ title: String, _ detail: String) -> some View {
-        NavigationLink {
-            ContentUnavailableView(title, systemImage: "eye", description: Text("V4 preview · \(detail)"))
-                .navigationTitle(title)
-        } label: { ForgeWorkoutRow(title: title, detail: detail) }
-            .buttonStyle(.plain)
-    }
-
-    private var profileSettings: some View {
-        List {
-            Section("Training") {
-                Button(setup.hasSplit ? "Edit weekly split" : "Training setup", systemImage: "calendar",
-                       action: openTrainingSetup)
-                Button("First workout walkthrough", systemImage: "figure.strengthtraining.traditional") {
-                    showingProfile = false
-                    startWalkthrough()
-                }
-                .accessibilityIdentifier("profile.walkthrough")
-            }
-            Section("Privacy") {
-                Label("Workout data stays on your devices", systemImage: "lock")
-            }
-        }
-        .raydiunScreen()
-        .navigationTitle("Settings & privacy")
     }
 
     private var opensWelcomeFixture: Bool {
@@ -305,6 +242,18 @@ struct RaydiunApp: App {
         } catch {
             workoutLaunchError = error.localizedDescription
         }
+    }
+
+    private func addToWorkout(_ exercise: ExerciseDefinition) {
+        do {
+            if workoutStore.active == nil {
+                let library = ExerciseLibrary()
+                library.loadIfNeeded()
+                try workoutStore.start(template: nil, library: library)
+            }
+            try workoutStore.addExercise(exercise)
+            openWorkout(nil)
+        } catch { workoutLaunchError = error.localizedDescription }
     }
 
     private func openWorkout(_ templateID: UUID?) {
@@ -422,6 +371,100 @@ struct ForgeActionStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(PhonePalette.action, in: .rect(cornerRadius: 16))
             .opacity(configuration.isPressed || !enabled ? 0.65 : 1)
+    }
+}
+
+struct ForgeHeader<Trailing: View>: View {
+    let title: String
+    let eyebrow: String?
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let eyebrow {
+                Text(eyebrow).font(ForgeType.font(12, relativeTo: .caption)).foregroundStyle(PhonePalette.muted)
+            }
+            HStack(alignment: .center) {
+                Text(title).font(ForgeType.font(34, relativeTo: .largeTitle, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                trailing().foregroundStyle(PhonePalette.action)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension ForgeHeader where Trailing == EmptyView {
+    init(_ title: String, eyebrow: String? = nil) {
+        self.init(title: title, eyebrow: eyebrow) { EmptyView() }
+    }
+}
+
+struct ForgePageHeader: View {
+    let title: String
+    let back: String
+    var goBack: (() -> Void)? = nil
+    var backIdentifier = "forge.back"
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if let goBack { goBack() } else { dismiss() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(.system(size: 8, weight: .semibold))
+                    Text(back.uppercased()).font(ForgeType.font(12, relativeTo: .caption))
+                }
+                .foregroundStyle(PhonePalette.muted)
+                .frame(minHeight: 44, alignment: .top)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back to " + back)
+            .accessibilityIdentifier(backIdentifier)
+            .padding(.bottom, -23)
+            ForgeHeader(title)
+        }
+    }
+}
+
+struct ForgeScroll<Content: View>: View {
+    var spacing: CGFloat = 18
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
+        }
+        .foregroundStyle(PhonePalette.ink)
+        .background(PhonePalette.canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+struct ForgeSecondaryStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(ForgeType.font(16))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(PhonePalette.ink)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(PhonePalette.quietFill, in: .rect(cornerRadius: 16))
+            .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
+extension View {
+    func forgeFooter() -> some View {
+        frame(maxWidth: 560)
+            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 16)
+            .frame(maxWidth: .infinity)
+            .background(PhonePalette.canvas)
     }
 }
 

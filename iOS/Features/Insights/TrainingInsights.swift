@@ -16,107 +16,143 @@ struct CoachMark: View {
 struct CoachView: View {
     let store: PhoneWorkoutStore
     let setup: TrainingSetupStore
+    let back: String
+    let close: () -> Void
     let openProgress: () -> Void
     @State private var archive = CoachArchive()
     @State private var chatID: UUID?
-    @State private var programPreview = false
-    @State private var coachActions = false
+    @State private var editingSetup = false
+    @State private var setupError = false
+    @Environment(\.calendar) private var calendar
 
     private var report: String {
         if let error = store.loadError { return error }
-        let calendar = Calendar.current
-        let thisWeek = store.completed.filter {
-            guard let end = $0.session.endedAt else { return false }
-            return calendar.isDate(end, equalTo: .now, toGranularity: .weekOfYear)
-        }
-        let sets = thisWeek.flatMap(\.confirmedSets)
-        return "This week you logged \(thisWeek.count) completed workouts, \(sets.count) confirmed sets, and \(sets.reduce(0) { $0 + $1.reps }) reps."
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: .now) else { return "Weekly totals are unavailable." }
+        let workouts = store.completed.filter { !$0.confirmedSets.isEmpty && $0.session.endedAt.map(week.contains) == true }
+        let sets = workouts.flatMap(\.confirmedSets)
+        return "This week you logged \(workouts.count) completed workouts, \(sets.count) confirmed sets, and \(sets.reduce(0) { $0 + $1.reps }) reps."
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForgeScreenTitle("Ask FORGE")
-                Text("Your training assistant. Ask, review and take action.")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                Text("CURRENT CONTEXT").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                NavigationLink {
-                    List {
-                        LabeledContent("Training days", value: setup.answers.weekdays.count.formatted())
-                        LabeledContent("Equipment", value: setup.answers.equipment.label)
-                        LabeledContent("Goal", value: setup.answers.goal.rawValue.capitalized)
-                    }.raydiunScreen().navigationTitle("Training DNA")
-                } label: {
-                    ForgeWorkoutRow(title: "Training DNA",
-                                    detail: "\(setup.answers.weekdays.count) days · " + setup.answers.equipment.label)
-                }.buttonStyle(.plain)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("START A CONVERSATION").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                    Text("Build a program").font(ForgeType.font(20, weight: .semibold))
-                    Text("Review a draft based on your training setup.")
-                        .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
-                    Button("Generate preview ›") { programPreview = true }
-                        .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                        .padding(.top, 12)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                NavigationLink {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            ForgeScreenTitle("Weekly review")
-                            Text(report).font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                            Button("View detailed progress", action: openProgress).buttonStyle(ForgeActionStyle())
-                        }.padding(.horizontal, 24)
-                    }
-                    .background(PhonePalette.canvas.ignoresSafeArea())
-                } label: {
-                    ForgeWorkoutRow(title: "Review my training", detail: "Weekly report · evidence")
-                }.buttonStyle(.plain)
-                NavigationLink {
-                    List {
-                        Label("Weekly totals from confirmed workouts", systemImage: "chart.bar")
-                        Label("Chat history stored on this device", systemImage: "lock")
-                    }.raydiunScreen().navigationTitle("Coach data access")
-                } label: {
-                    ForgeWorkoutRow(title: "See what FORGE can access", detail: "Review your training data and privacy")
-                }.buttonStyle(.plain)
-                Button("New chat", systemImage: "square.and.pencil") { chatID = UUID() }
-                    .disabled(archive.loadFailed)
-                if archive.loadFailed {
-                    Text("Saved chats could not be loaded.")
-                    Button("Retry loading chats") { archive.load() }
-                }
-                ForEach(archive.chats) { chat in
-                    Button { chatID = chat.id } label: {
-                        ForgeWorkoutRow(title: chat.messages.first?.text ?? "Workout chat", detail: chat.updated.formatted())
-                    }.buttonStyle(.plain).accessibilityIdentifier("coach.chat.\(chat.id)")
-                }
-            }.padding(.horizontal, 24)
+        ForgeScroll(spacing: 14) {
+            ForgePageHeader(title: "Ask FORGE", back: back, goBack: close, backIdentifier: "coach.back")
+            Text("Your training assistant. Ask, review and take action.")
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            Text("CURRENT CONTEXT").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+            NavigationLink {
+                ForgeTrainingDNAView(store: store, setup: setup, editSetup: editSetup, back: "Ask FORGE")
+            } label: {
+                ForgeWorkoutRow(title: "Training DNA",
+                                detail: setup.hasDraft || setup.hasSplit
+                                    ? "\(setup.answers.weekdays.count) days · " + setup.answers.equipment.label
+                                    : "Set your goals and equipment")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ForgeProgramDraftPreview(answers: setup.answers, editSetup: editSetup)
+            } label: {
+                ForgeFeatureCard(eyebrow: "START A CONVERSATION", title: "Build a program",
+                                 detail: "Review a draft based on your training setup.", link: "Generate preview ›")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ForgeWeeklyReview(store: store, back: "Ask FORGE")
+            } label: {
+                ForgeWorkoutRow(title: "Review my training", detail: "Weekly report · evidence")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ForgeStrengthGoalEditor(back: "Ask FORGE")
+            } label: {
+                ForgeWorkoutRow(title: "Set a strength goal", detail: "Choose a target for a lift")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                dataAccess
+            } label: {
+                ForgeWorkoutRow(title: "See what FORGE can access", detail: "Review your training data and privacy")
+            }.buttonStyle(.plain)
+            Button("New chat", systemImage: "square.and.pencil") { chatID = UUID() }
+                .disabled(archive.loadFailed)
+            if archive.loadFailed {
+                Text("Saved chats could not be loaded.")
+                Button("Retry loading chats") { archive.load() }
+            }
+            ForEach(archive.chats) { chat in
+                Button { chatID = chat.id } label: {
+                    ForgeWorkoutRow(title: chat.messages.first?.text ?? "Workout chat", detail: chat.updated.formatted())
+                }.buttonStyle(.plain).accessibilityIdentifier("coach.chat.\(chat.id)")
+            }
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { archive.load() }
         .navigationDestination(item: $chatID) { id in
             CoachConversation(id: id, archive: archive, report: report)
+                .toolbar(.visible, for: .navigationBar)
         }
-        .navigationDestination(isPresented: $programPreview) {
-            ForgeProgramDraftPreview(answers: setup.answers)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            NavigationLink { coachActions } label: {
+                Text("Explore Coach actions").font(ForgeType.font(17))
+                    .foregroundStyle(PhonePalette.onAction)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(PhonePalette.action, in: .rect(cornerRadius: 16))
+            }.buttonStyle(.plain).forgeFooter()
         }
-        .navigationDestination(isPresented: $coachActions) {
-            List {
-                Button("Review your progress", action: openProgress)
-                Button("Generate program preview") { programPreview = true }
-                Button("New chat") { chatID = UUID() }
-            }.raydiunScreen().navigationTitle("Coach actions")
+        .sheet(isPresented: $editingSetup) {
+            TrainingSetupView(store: setup) {}
         }
-        .safeAreaInset(edge: .bottom) {
-            Button("Explore Coach actions") { coachActions = true }
-                .buttonStyle(ForgeActionStyle()).padding(.horizontal, 24).padding(.bottom, 12)
-                .background(PhonePalette.canvas)
+        .alert("Couldn’t load training setup", isPresented: $setupError) {
+            Button("OK", role: .cancel) {}
         }
     }
 
+    private var dataAccess: some View {
+        ForgeScroll(spacing: 20) {
+            ForgePageHeader(title: "Coach data access", back: "Ask FORGE")
+            Text("FORGE uses local workout records and the training details you enter.")
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            LabeledContent("Workout records", value: "Confirmed sets")
+            LabeledContent("Training DNA", value: "Goals and preferences")
+            LabeledContent("Program and schedule", value: "Local training setup")
+            LabeledContent("Apple Health", value: "Not connected")
+            LabeledContent("Social data", value: "Preview only")
+            NavigationLink("Review privacy") { ForgePrivacyView(back: "Coach data access") }
+        }
+    }
+
+    private var coachActions: some View {
+        ForgeScroll {
+            ForgePageHeader(title: "Coach actions", back: "Ask FORGE")
+            NavigationLink {
+                ForgeProgramDraftPreview(answers: setup.answers, editSetup: editSetup)
+            } label: {
+                ForgeWorkoutRow(title: "Build / edit a program", detail: "Generate a draft from your training setup")
+            }.buttonStyle(.plain)
+            Button(action: editSetup) {
+                ForgeWorkoutRow(title: "Adjust calendar", detail: "Review your recurring training days")
+            }.buttonStyle(.plain)
+            Button(action: openProgress) {
+                ForgeWorkoutRow(title: "Review your progress", detail: "Open charts and workout history")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ForgeRivalsPreview()
+            } label: {
+                ForgeWorkoutRow(title: "Create a challenge", detail: "Rivals · Preview")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ForgeScroll {
+                    ForgePageHeader(title: "Import / log by voice", back: "Coach actions")
+                    Text("Voice logging preview").font(ForgeType.font(20, weight: .semibold))
+                    Text("Voice capture is unavailable. You can log sets manually in Train.")
+                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+                }
+            } label: {
+                ForgeWorkoutRow(title: "Import / log by voice", detail: "Voice capture · Preview")
+            }.buttonStyle(.plain)
+        }
+    }
+
+    private func editSetup() {
+        do {
+            try setup.editCurrentSplit(now: .now, calendar: calendar)
+            editingSetup = true
+        } catch { setupError = true }
+    }
 }
 
 private struct CoachMessage: Identifiable, Codable {
@@ -238,29 +274,35 @@ private struct CoachConversation: View {
 
 private struct ForgeProgramDraftPreview: View {
     let answers: TrainingAnswers
+    let editSetup: () -> Void
     @Environment(\.calendar) private var calendar
     @State private var library = ExerciseLibrary()
     @State private var routines: [SplitDay] = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ForgeScreenTitle("Program proposal")
-                Text("Preview · Your current plan stays as it is.")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                ForEach(routines) { day in
-                    NavigationLink {
-                        List(day.template.exercises) { exercise in
+        ForgeScroll(spacing: 14) {
+            ForgePageHeader(title: "Program proposal", back: "Ask FORGE")
+            ForgeFeatureCard(eyebrow: "PROPOSAL · NOT YET SAVED",
+                             title: answers.goal.rawValue.capitalized,
+                             detail: "\(answers.weekdays.count) days / week · \(answers.equipment.label) · \(answers.minutes) min",
+                             link: "Review workouts below")
+            ForEach(routines) { day in
+                NavigationLink {
+                    ForgeScroll {
+                        ForgePageHeader(title: day.template.name, back: "Program proposal")
+                        ForEach(day.template.exercises) { exercise in
                             ForgeWorkoutRow(title: library.name(for: exercise.exerciseId),
                                             detail: "\(exercise.targetSets) × \(exercise.repMin)–\(exercise.repMax)")
-                        }.raydiunScreen().navigationTitle(day.template.name)
-                    } label: {
-                        ForgeWorkoutRow(title: day.template.name, detail: "\(day.template.exercises.count) exercises")
-                    }.buttonStyle(.plain)
-                }
-            }.padding(.horizontal, 24)
+                        }
+                    }
+                } label: {
+                    ForgeWorkoutRow(title: day.template.name, detail: "\(day.template.exercises.count) exercises")
+                }.buttonStyle(.plain)
+            }
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Edit training setup", action: editSetup).buttonStyle(ForgeActionStyle()).forgeFooter()
+        }
         .task {
             guard routines.isEmpty else { return }
             library.loadIfNeeded()
@@ -272,34 +314,31 @@ private struct ForgeProgramDraftPreview: View {
 
 struct ForgeRivalsPreview: View {
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
-                ForgeScreenTitle("FORGE Rivals")
-                Text("Preview · Train together. Compete on your own terms.")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("CHALLENGE · UPCOMING")
-                        .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                    Text("Consistency week").font(ForgeType.font(20, weight: .semibold))
-                    Text("Meet your own planned sessions.")
-                        .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
-                    NavigationLink("View challenge ›") {
-                        preview("Consistency week", detail: "Review your scheduled workouts during the challenge.")
-                    }
-                    .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
+        ForgeScroll(spacing: 17) {
+            ForgePageHeader(title: "FORGE Rivals", back: "Profile")
+            Text("Preview · Train together. Compete on your own terms.")
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("CHALLENGE · UPCOMING")
+                    .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+                Text("Consistency week").font(ForgeType.font(20, weight: .semibold))
+                Text("Meet your own planned sessions.")
+                    .font(ForgeType.font(14)).foregroundStyle(PhonePalette.muted)
+                NavigationLink("View challenge ›") {
+                    preview("Consistency week", detail: "Review your scheduled workouts during the challenge.")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                Text("FRIENDS").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                row("Alex Morgan", "Sample friend")
-                row("Jordan Lee", "Sample friend request")
-                row("Friend requests", "Sample incoming requests")
-                row("Shared routines", "Train with a friend, your own loads")
-                row("Privacy & notifications", "You control what is shared")
-            }.padding(.horizontal, 24)
+                .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
+            Text("FRIENDS").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+            row("Alex Morgan", "Sample friend")
+            row("Jordan Lee", "Sample friend request")
+            row("Friend requests", "Sample incoming requests")
+            row("Shared routines", "Train with a friend, your own loads")
+            row("Privacy & notifications", "You control what is shared")
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 12) {
                 NavigationLink {
                     preview("Find friends", detail: "Friend discovery is unavailable in this offline preview.")
@@ -310,7 +349,7 @@ struct ForgeRivalsPreview: View {
                         .background(PhonePalette.action, in: .rect(cornerRadius: 16))
                 }.buttonStyle(.plain)
                 row("Create a challenge", "Explore the challenge setup preview")
-            }.padding(.horizontal, 24).padding(.bottom, 12).background(PhonePalette.canvas)
+            }.forgeFooter()
         }
     }
 
@@ -323,8 +362,47 @@ struct ForgeRivalsPreview: View {
     }
 
     private func preview(_ title: String, detail: String) -> some View {
-        ContentUnavailableView(title, systemImage: "eye", description: Text("Preview · " + detail))
-            .background(PhonePalette.canvas.ignoresSafeArea())
-            .navigationTitle(title)
+        ForgeScroll {
+            ForgePageHeader(title: title, back: "FORGE Rivals")
+            Text("Preview · " + detail).font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+        }
+    }
+}
+
+struct ForgeWeeklyReview: View {
+    let store: PhoneWorkoutStore
+    let back: String
+    @Environment(\.calendar) private var calendar
+
+    private var workouts: [PhoneWorkoutSummary] {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: .now) else { return [] }
+        return store.completed.filter { !$0.confirmedSets.isEmpty && $0.session.endedAt.map(week.contains) == true }
+    }
+
+    var body: some View {
+        let sets = workouts.flatMap(\.confirmedSets)
+        ForgeScroll(spacing: 24) {
+            ForgePageHeader(title: "Weekly review", back: back)
+            Text("THIS WEEK").font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+            if let error = store.loadError {
+                Text(error).foregroundStyle(PhonePalette.muted)
+            } else if workouts.isEmpty {
+                Text("No confirmed workouts this week.").font(ForgeType.font(18, weight: .semibold))
+            } else {
+                VStack(spacing: 12) {
+                    LabeledContent("Completed workouts", value: workouts.count.formatted())
+                    LabeledContent("Confirmed sets", value: sets.count.formatted())
+                    LabeledContent("Reps", value: sets.reduce(0) { $0 + $1.reps }.formatted())
+                }
+                .padding(16).background(PhonePalette.surface, in: .rect(cornerRadius: 16))
+                ForEach(workouts) { workout in
+                    NavigationLink {
+                        PhoneWorkoutLogView(store: store, workoutID: workout.id).toolbar(.visible, for: .navigationBar)
+                    } label: {
+                        ForgeWorkoutRow(title: workout.title, detail: "\(workout.confirmedSets.count) confirmed sets")
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
