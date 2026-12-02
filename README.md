@@ -20,7 +20,14 @@ Raydiun is an offline-first iPhone and Apple Watch strength-workout prototype. T
 
 ## Build and run
 
-Open `Raydiun.xcodeproj` in Xcode. Select **Raydiun** and an iPhone simulator, or **RaydiunWatch** and an Apple Watch simulator, then press Run. If the destination list is empty, install the corresponding iOS or watchOS simulator runtime in Xcode Settings and create a simulator in Devices and Simulators.
+Open `Raydiun.xcodeproj` in Xcode and select a shared scheme.
+
+| Scheme | Destination | What it runs |
+| --- | --- | --- |
+| **Raydiun** | iPhone | The Forge V4 iPhone UI and its navigation tests. The build embeds the Watch companion for paired installation. |
+| **RaydiunWatch** | Apple Watch | The existing Watch preview UI, launched directly on its own destination. |
+
+If the destination list is empty, install the corresponding runtime in Xcode Settings and create a simulator in Devices and Simulators.
 
 The minimums are iOS 17 and watchOS 10. For physical deployment, select your signing team and replace the temporary bundle IDs in both targets. Keep the Watch bundle ID prefixed with the iPhone bundle ID and update the Watch target's companion bundle ID to match.
 

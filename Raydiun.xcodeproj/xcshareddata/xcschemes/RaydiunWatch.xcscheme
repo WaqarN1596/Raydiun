@@ -46,6 +46,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A00000000000000000000012"
             BuildableName = "RaydiunWatch.app"
+            BlueprintName = "RaydiunWatch"
             ReferencedContainer = "container:Raydiun.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -62,6 +63,7 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A00000000000000000000012"
             BuildableName = "RaydiunWatch.app"
+            BlueprintName = "RaydiunWatch"
             ReferencedContainer = "container:Raydiun.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
