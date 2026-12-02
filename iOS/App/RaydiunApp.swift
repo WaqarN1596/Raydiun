@@ -472,6 +472,8 @@ private struct ForgeDock: View {
     @Binding var selection: PhoneTab
     let openForge: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         contents
@@ -481,11 +483,18 @@ private struct ForgeDock: View {
 
     @ViewBuilder private var contents: some View {
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    tabs.glassEffect(.regular.tint(PhonePalette.quietFill.opacity(0.68)), in: .capsule)
-                    assistant.glassEffect(.regular.tint(PhonePalette.quietFill.opacity(0.68)).interactive(), in: .circle)
+            HStack(spacing: 8) {
+                tabs.background {
+                    Color.clear
+                        .glassEffect(.regular.tint(PhonePalette.glow.opacity(0.32)), in: .capsule)
+                        .overlay {
+                            Capsule().fill(.linearGradient(
+                                colors: [.white.opacity(0.12), .clear, .black.opacity(0.12)],
+                                startPoint: .top, endPoint: .bottom
+                            ))
+                        }
                 }
+                assistant.glassEffect(.regular.tint(PhonePalette.glow.opacity(0.32)).interactive(), in: .circle)
             }
         } else {
             HStack(spacing: 8) {
@@ -513,11 +522,6 @@ private struct ForgeDock: View {
                     }
                     .foregroundStyle(selection == tab ? PhonePalette.action : PhonePalette.muted)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background {
-                        if selection == tab {
-                            Capsule().fill(PhonePalette.line)
-                        }
-                    }
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -526,8 +530,60 @@ private struct ForgeDock: View {
                 .accessibilityIdentifier("forge.tab.\(tab.label.lowercased())")
             }
         }
+        .background { selectionIndicator }
         .padding(4)
         .frame(minHeight: 64)
+    }
+
+    private var selectionIndicator: some View {
+        GeometryReader { geometry in
+            let tabs = PhoneTab.allCases
+            let index = tabs.firstIndex(of: selection) ?? 0
+            let width = geometry.size.width / CGFloat(tabs.count)
+            selectionLens
+                .frame(width: width, height: geometry.size.height)
+                .position(x: width * (CGFloat(index) + 0.5), y: geometry.size.height / 2)
+                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.76), value: selection)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var selectionLens: some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            Color.clear
+                .glassEffect(.clear.tint(PhonePalette.glow.opacity(0.40)), in: .capsule)
+                .overlay {
+                    Capsule().fill(.linearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.48), location: 0),
+                            .init(color: .clear, location: 0.23),
+                            .init(color: .clear, location: 0.77),
+                            .init(color: .black.opacity(0.44), location: 1)
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                    Capsule().strokeBorder(lensReflection, lineWidth: 2).blur(radius: 1.1)
+                    Capsule().strokeBorder(lensReflection, lineWidth: 0.75)
+                }
+                .padding(.vertical, -8)
+        } else {
+            Capsule().fill(PhonePalette.line)
+        }
+    }
+
+    private var lensReflection: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: .white.opacity(0.72), location: 0),
+                .init(color: .cyan.opacity(0.36), location: 0.27),
+                .init(color: .white.opacity(0.08), location: 0.47),
+                .init(color: .black.opacity(0.36), location: 0.64),
+                .init(color: PhonePalette.action.opacity(0.68), location: 0.90),
+                .init(color: .cyan.opacity(0.32), location: 1)
+            ],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
     }
 
     private var assistant: some View {
