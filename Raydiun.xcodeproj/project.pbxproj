@@ -38,6 +38,30 @@
 		B2000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */; };
 		B2000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */; };
 		B2000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */; };
+		D10000000000000000000100 /* iOS/App/RaydiunApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000015 /* iOS/App/RaydiunApp.swift */; };
+		D10000000000000000000101 /* iOS/Features/Templates/WorkoutTemplatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* iOS/Features/Templates/WorkoutTemplatesView.swift */; };
+		D10000000000000000000102 /* iOS/Features/Exercises/ExerciseLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* iOS/Features/Exercises/ExerciseLibraryView.swift */; };
+		D10000000000000000000103 /* iOS/Features/Today/TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* iOS/Features/Today/TodayView.swift */; };
+		D10000000000000000000104 /* iOS/Data/ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* iOS/Data/ExerciseLibrary.swift */; };
+		D10000000000000000000105 /* iOS/Data/TrainingSetupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000000; };
+		D10000000000000000000106 /* iOS/Features/Setup/TrainingSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000001; };
+		D10000000000000000000107 /* iOS/Data/WorkoutTemplateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* iOS/Data/WorkoutTemplateStore.swift */; };
+		D10000000000000000000108 /* iOS/Data/PhoneWorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* iOS/Data/PhoneWorkoutStore.swift */; };
+		D10000000000000000000109 /* iOS/Features/Workout/PhoneWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* iOS/Features/Workout/PhoneWorkoutView.swift */; };
+		D1000000000000000000010A /* iOS/Features/Insights/TrainingInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* iOS/Features/Insights/TrainingInsights.swift */; };
+		D1000000000000000000010B /* iOS/Features/Profile/ForgeProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */; };
+		D1000000000000000000010C /* iOS/Features/Progress/ForgeProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */; };
+		D1000000000000000000010D /* iOS/Features/Atlas/ForgeAtlasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */; };
+		D1000000000000000000010E /* iOS/Features/Insights/ForgeIntelligenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* iOS/Features/Insights/ForgeIntelligenceView.swift */; };
+		D1000000000000000000010F /* iOS/Features/Plan/ForgePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* iOS/Features/Plan/ForgePlanView.swift */; };
+		D10000000000000000000110 /* iOS/Features/Import/ForgeImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* iOS/Features/Import/ForgeImportView.swift */; };
+		D10000000000000000000111 /* Shared/Domain/WorkoutModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000001 /* Shared/Domain/WorkoutModels.swift */; };
+		D10000000000000000000112 /* Shared/Domain/WorkoutEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002 /* Shared/Domain/WorkoutEvent.swift */; };
+		D10000000000000000000113 /* Shared/UI/EmptyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* Shared/UI/EmptyScreen.swift */; };
+		D10000000000000000000114 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = BA6900000000000000000002; };
+		D10000000000000000000115 /* iOS/Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000016 /* iOS/Resources/Assets.xcassets */; };
+		D10000000000000000000116 = {isa = PBXBuildFile; fileRef = F04000000000000000000002; };
+		D10000000000000000000117 = {isa = PBXBuildFile; fileRef = F04000000000000000000001; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -102,6 +126,8 @@
 		B1000000000000000000000B /* iOS/Features/Atlas/ForgeAtlasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Atlas/ForgeAtlasView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* iOS/Features/Progress/ForgeProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Progress/ForgeProgressView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* iOS/Features/Profile/ForgeProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOS/Features/Profile/ForgeProfileView.swift; sourceTree = "<group>"; };
+		D10000000000000000000040 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = SOURCE_ROOT; };
+		D10000000000000000000014 /* RaydiunPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = RaydiunPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,6 +146,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A0000000000000000000002A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1000000000000000000001C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -179,6 +212,7 @@
 			children = (
 				A00000000000000000000004 /* RaydiunWatch.app */,
 				A00000000000000000000014 /* Raydiun.app */,
+				D10000000000000000000014 /* RaydiunPhone.app */,
 				A00000000000000000000026 /* RaydiunUITests.xctest */,
 			);
 			name = Products;
@@ -197,6 +231,7 @@
 		A00000000000000000000033 /* Raydiun */ = {
 			isa = PBXGroup;
 			children = (
+				D10000000000000000000040 /* Signing.xcconfig */,
 				A00000000000000000000025 /* Raydiun */,
 				A00000000000000000000013 /* RaydiunWatch */,
 				A00000000000000000000032 /* Shared */,
@@ -263,6 +298,23 @@
 			productReference = A00000000000000000000026 /* RaydiunUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		D10000000000000000000024 /* RaydiunPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D10000000000000000000023 /* Build configuration list for PBXNativeTarget "RaydiunPhone" */;
+			buildPhases = (
+				D1000000000000000000001B /* Sources */,
+				D1000000000000000000001C /* Frameworks */,
+				D1000000000000000000001E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RaydiunPhone;
+			productName = RaydiunPhone;
+			productReference = D10000000000000000000014 /* RaydiunPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -291,6 +343,7 @@
 			projectRoot = "";
 			targets = (
 				A00000000000000000000024 /* Raydiun */,
+				D10000000000000000000024 /* RaydiunPhone */,
 				A00000000000000000000012 /* RaydiunWatch */,
 				A0000000000000000000002F /* RaydiunUITests */,
 			);
@@ -321,6 +374,17 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1000000000000000000001E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D10000000000000000000114 /* LaunchScreen.storyboard in Resources */,
+				D10000000000000000000115 /* iOS/Resources/Assets.xcassets in Resources */,
+				D10000000000000000000116 /* Inter-LICENSE.txt in Resources */,
+				D10000000000000000000117 /* InterVariable.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +434,33 @@
 			buildActionMask = 2147483647;
 			files = (
 				A00000000000000000000028 /* Tests/UITests/NavigationTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1000000000000000000001B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D10000000000000000000100 /* iOS/App/RaydiunApp.swift in Sources */,
+				D10000000000000000000101 /* iOS/Features/Templates/WorkoutTemplatesView.swift in Sources */,
+				D10000000000000000000102 /* iOS/Features/Exercises/ExerciseLibraryView.swift in Sources */,
+				D10000000000000000000103 /* iOS/Features/Today/TodayView.swift in Sources */,
+				D10000000000000000000104 /* iOS/Data/ExerciseLibrary.swift in Sources */,
+				D10000000000000000000105 /* iOS/Data/TrainingSetupStore.swift in Sources */,
+				D10000000000000000000106 /* iOS/Features/Setup/TrainingSetupView.swift in Sources */,
+				D10000000000000000000107 /* iOS/Data/WorkoutTemplateStore.swift in Sources */,
+				D10000000000000000000108 /* iOS/Data/PhoneWorkoutStore.swift in Sources */,
+				D10000000000000000000109 /* iOS/Features/Workout/PhoneWorkoutView.swift in Sources */,
+				D1000000000000000000010A /* iOS/Features/Insights/TrainingInsights.swift in Sources */,
+				D1000000000000000000010B /* iOS/Features/Profile/ForgeProfileView.swift in Sources */,
+				D1000000000000000000010C /* iOS/Features/Progress/ForgeProgressView.swift in Sources */,
+				D1000000000000000000010D /* iOS/Features/Atlas/ForgeAtlasView.swift in Sources */,
+				D1000000000000000000010E /* iOS/Features/Insights/ForgeIntelligenceView.swift in Sources */,
+				D1000000000000000000010F /* iOS/Features/Plan/ForgePlanView.swift in Sources */,
+				D10000000000000000000110 /* iOS/Features/Import/ForgeImportView.swift in Sources */,
+				D10000000000000000000111 /* Shared/Domain/WorkoutModels.swift in Sources */,
+				D10000000000000000000112 /* Shared/Domain/WorkoutEvent.swift in Sources */,
+				D10000000000000000000113 /* Shared/UI/EmptyScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -603,6 +694,57 @@
 			};
 			name = Release;
 		};
+		D10000000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000040 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Raydiun;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D10000000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000040 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Raydiun;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -638,6 +780,15 @@
 			buildConfigurations = (
 				A00000000000000000000034 /* Debug */,
 				A00000000000000000000035 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D10000000000000000000023 /* Build configuration list for PBXNativeTarget "RaydiunPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D10000000000000000000021 /* Debug */,
+				D10000000000000000000022 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

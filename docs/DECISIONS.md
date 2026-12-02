@@ -102,3 +102,8 @@
 - Progress estimates single-rep max from confirmed, weighted working sets of 1–10 reps, using the recorded load for single reps and Epley for the remaining sets. Atlas counts confirmed non-warm-up sets by catalog classification. Personal weekly targets are opt-in and stored separately from the workout journal. The illustrations are schematic.
 - Import stages parsing, exercise matching, and confirmation before the journal write. A match can bind an imported name to an existing catalog exercise or explicitly keep the name. Unknown selected IDs fail the import atomically. Existing session IDs still take precedence, including corrections. See [Apple’s file importer documentation](https://developer.apple.com/documentation/swiftui/view/fileimporter(ispresented:allowedcontenttypes:oncompletion:)).
 - Training Intelligence reviews recorded reps against saved routine targets. Its preferences and the single editable strength goal are local. The evidence screens avoid writing workout prescriptions. Watch, voice, social and plan-recognition samples stay outside the workout journal. UI test preferences use a dedicated suite in the simulator. See [Apple’s AppStorage documentation](https://developer.apple.com/documentation/swiftui/view/defaultappstorage(_:)).
+
+### ADR-014 — Independent iPhone development scheme
+
+- **Raydiun iPhone Only** runs the Forge iPhone sources and resources without a Watch build dependency. Include future iPhone files in both app targets. **Raydiun** continues to embed the Watch companion and host the iPhone UI tests.
+- The iPhone-only target uses its own bundle identifier and local workout container. It reads optional signing overrides from the Git-ignored `Config/Signing.local.xcconfig`.

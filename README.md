@@ -20,19 +20,23 @@ Raydiun is an offline-first iPhone and Apple Watch strength-workout prototype. T
 
 ## Build and run
 
-Open `Raydiun.xcodeproj` in Xcode and select a shared scheme.
+Open `Raydiun.xcodeproj` in Xcode for the app schemes. Opening `Package.swift` exposes the `RaydiunDomain` library and its tests.
 
 | Scheme | Destination | What it runs |
 | --- | --- | --- |
+| **Raydiun iPhone Only** | iPhone | The Forge V4 iPhone app on its own. A paired Watch is optional. |
 | **Raydiun** | iPhone | The Forge V4 iPhone UI and its navigation tests. The build embeds the Watch companion for paired installation. |
 | **RaydiunWatch** | Apple Watch | The existing Watch preview UI, launched directly on its own destination. |
 
 If the destination list is empty, install the corresponding runtime in Xcode Settings and create a simulator in Devices and Simulators.
 
-The minimums are iOS 17 and watchOS 10. For physical deployment, select your signing team and replace the temporary bundle IDs in both targets. Keep the Watch bundle ID prefixed with the iPhone bundle ID and update the Watch target's companion bundle ID to match.
+The minimums are iOS 17 and watchOS 10. For physical deployment with the paired scheme, select your signing team and replace the temporary bundle IDs in both targets. Keep the Watch bundle ID prefixed with the iPhone bundle ID and update the Watch target's companion bundle ID to match.
+
+For physical deployment with **Raydiun iPhone Only**, sign in under **Xcode → Settings → Accounts** and set `DEVELOPMENT_TEAM = YOUR_TEAM_ID` in `Config/Signing.local.xcconfig`. If your team needs a unique bundle ID, set `PRODUCT_BUNDLE_IDENTIFIER` in that file as well. Git ignores the local signing file. The iPhone-only app uses `com.example.raydiun.phone` by default, so it installs alongside the paired app with separate local workout data.
 
 ```sh
 swift test
+xcodebuild -project Raydiun.xcodeproj -scheme 'Raydiun iPhone Only' -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData/iPhoneOnly CODE_SIGNING_ALLOWED=NO build
 xcodebuild -project Raydiun.xcodeproj -scheme Raydiun -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData/iOS CODE_SIGNING_ALLOWED=NO build-for-testing
 xcodebuild -project Raydiun.xcodeproj -scheme RaydiunWatch -destination 'generic/platform=watchOS Simulator' -derivedDataPath DerivedData/Watch CODE_SIGNING_ALLOWED=NO build
 ```

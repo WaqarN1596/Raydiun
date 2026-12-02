@@ -1,0 +1,2 @@
+PRODUCT_BUNDLE_IDENTIFIER = com.example.raydiun.phone
+#include? "Signing.local.xcconfig"
