@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 struct PhoneWorkoutView: View {
     let store: PhoneWorkoutStore
@@ -38,7 +37,7 @@ struct PhoneWorkoutView: View {
                 } else if let workout = store.active {
                     activeContent(workout)
                 } else if let finishedID, let finished = store.completed.first(where: { $0.id == finishedID }) {
-                    ForgeWorkoutSummary(workout: finished, done: { dismiss() })
+                    ForgeWorkoutSummary(workout: finished, correctionStore: store, back: "Workout", done: { dismiss() })
                 } else {
                     startContent
                 }
@@ -586,24 +585,7 @@ struct PhoneWorkoutLogView: View {
                             }
                             ForEach(workout.exercises) { exercise in
                                 ForEach(exercise.sets.filter(\.confirmed)) { set in
-                                    Button {
-                                        editing = set
-                                    } label: {
-                                        LabeledContent(exercise.name) {
-                                            VStack(alignment: .trailing) {
-                                                Text("Set \(set.index) · \(set.reps) reps")
-                                                if let weight = set.weight {
-                                                    Text("\(weight.value(in: weight.displayUnit), specifier: "%.1f") \(weight.displayUnit.rawValue)")
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .accessibilityLabel(exercise.name)
-                                    .accessibilityValue("Set \(set.index) · \(set.reps) reps" + (set.weight.map {
-                                        " · " + $0.value(in: $0.displayUnit).formatted() + " " + $0.displayUnit.rawValue
-                                    } ?? ""))
-                                    .accessibilityHint("Edit this set")
-                                    .accessibilityIdentifier("history.editSet")
+                                    setRow(set, exercise: exercise.name)
                                 }
                             }
                         } header: {
@@ -622,6 +604,29 @@ struct PhoneWorkoutLogView: View {
             SavedSetEditor(store: store, set: set)
         }
     }
+
+    private func setRow(_ set: SetRecord, exercise: String) -> some View {
+        let reps = "Set \(set.index) · \(set.reps) reps"
+        let load = set.weight.map { weight in
+            weight.value(in: weight.displayUnit).formatted(.number.precision(.fractionLength(0...1)))
+                + " " + weight.displayUnit.rawValue
+        }
+        return Button {
+            editing = set
+        } label: {
+            LabeledContent(exercise) {
+                VStack(alignment: .trailing) {
+                    Text(reps)
+                    if let load { Text(load) }
+                }
+            }
+        }
+        .accessibilityLabel(exercise)
+        .accessibilityValue(reps + (load.map { " · " + $0 } ?? ""))
+        .accessibilityHint("Edit this set")
+        .accessibilityIdentifier("history.editSet")
+    }
+
 }
 
 private struct SavedSetEditor: View {
@@ -680,164 +685,6 @@ private struct SavedSetEditor: View {
             self.error = error.localizedDescription
         }
     }
-}
-
-struct PhoneWorkoutProgressView: View {
-    let store: PhoneWorkoutStore
-    let startWorkout: () -> Void
-    let showDetail: (Bool) -> Void
-    var openedHistory: () -> Void = {}
-    @State private var library = ExerciseLibrary()
-    @State private var selectedExercise: UUID?
-    @State private var showingAtlas = false
-    @State private var range = Period.fourWeeks
-    @Environment(\.calendar) private var calendar
-
-    private enum Period: String, CaseIterable {
-        case fourWeeks = "4 weeks", twelveWeeks = "12 weeks", allTime = "All time"
-        var weeks: Int? {
-            switch self {
-            case .fourWeeks: 4
-            case .twelveWeeks: 12
-            case .allTime: nil
-            }
-        }
-    }
-
-    private struct StrengthPoint: Identifiable {
-        let id: UUID
-        let date: Date
-        let load: Double
-    }
-
-    private var strengthExercises: [(id: UUID, name: String)] {
-        var names: [UUID: String] = [:]
-        for exercise in store.completed.flatMap(\.exercises) {
-            guard let id = exercise.performance.exerciseId, names[id] == nil,
-                  exercise.sets.contains(where: { $0.confirmed && $0.weight != nil }) else { continue }
-            names[id] = exercise.name
-        }
-        return names.map { (id: $0.key, name: $0.value) }.sorted { $0.name < $1.name }
-    }
-
-    private var points: [StrengthPoint] {
-        guard let exercise = selectedExercise ?? strengthExercises.first?.id else { return [] }
-        let earliest = range.weeks.flatMap { calendar.date(byAdding: .weekOfYear, value: -$0, to: .now) } ?? .distantPast
-        return store.completed.compactMap { workout in
-            guard let date = workout.session.endedAt, date >= earliest,
-                  let load = workout.exercises.filter({ $0.performance.exerciseId == exercise }).flatMap(\.sets)
-                    .filter(\.confirmed).compactMap({ $0.weight?.value(in: .kg) }).max() else { return nil }
-            return StrengthPoint(id: workout.id, date: date, load: load)
-        }.sorted { $0.date < $1.date }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("YOUR TRAINING OVER TIME")
-                    .font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
-                HStack {
-                    ForgeScreenTitle("Progress")
-                    Button("Explore ›") { showingAtlas = true }
-                        .font(ForgeType.font(14, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                }
-                if let error = store.loadError {
-                    Text(error).foregroundStyle(PhonePalette.muted)
-                } else if !store.completed.contains(where: { !$0.confirmedSets.isEmpty }) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Your progress starts here.")
-                            .font(ForgeType.font(40, relativeTo: .largeTitle, weight: .bold))
-                        Text("Log a few workouts to see strength trends.")
-                            .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                    }.padding(.vertical, 30)
-                    Divider().overlay(PhonePalette.line)
-                    Text("What we’ll show").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    NavigationLink {
-                        ScrollView { strengthCard.padding(24) }
-                            .background(PhonePalette.canvas.ignoresSafeArea())
-                            .toolbar(.visible, for: .navigationBar)
-                            .navigationTitle("Strength progression")
-                            .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
-                    } label: {
-                        ForgeWorkoutRow(title: "Strength changes", detail: "Estimated progress and personal milestones")
-                    }.buttonStyle(.plain)
-                    Button { showingAtlas = true } label: {
-                        ForgeWorkoutRow(title: "Training balance", detail: "Estimated sets by muscle group")
-                    }.buttonStyle(.plain)
-                } else {
-                    Picker("Period", selection: $range) {
-                        ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-                    strengthCard
-                    Text("Training balance").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    ForgeBalanceCard(store: store, library: library, referenceDate: .now)
-                    if let week = calendar.dateInterval(of: .weekOfYear, for: .now) {
-                        let reps = store.completed.filter { $0.session.endedAt.map(week.contains) == true }
-                            .flatMap(\.confirmedSets).reduce(0) { $0 + $1.reps }
-                        LabeledContent("Total reps this week", value: reps.formatted())
-                            .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Total reps this week").accessibilityValue(reps.formatted())
-                            .accessibilityIdentifier("progress.totalReps")
-                    }
-                    NavigationLink {
-                        PhoneWorkoutLogView(store: store)
-                            .onAppear { showDetail(true); openedHistory() }
-                            .onDisappear { showDetail(false) }
-                            .toolbar(.visible, for: .navigationBar)
-                    } label: {
-                        ForgeWorkoutRow(title: "Workout history", detail: "Sessions, records and Training Trace")
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("progress.history")
-                }
-            }.frame(maxWidth: 560).padding(.horizontal, 24).padding(.bottom, 16)
-                .frame(maxWidth: .infinity)
-        }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-         .navigationDestination(isPresented: $showingAtlas) {
-            ForgeAtlasView(store: store)
-                .onAppear { showDetail(true) }.onDisappear { showDetail(false) }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if store.loadError == nil && !store.completed.contains(where: { !$0.confirmedSets.isEmpty }) {
-                Button("Start a workout", action: startWorkout).buttonStyle(ForgeActionStyle())
-                    .padding(.horizontal, 24).padding(.bottom, 18).background(PhonePalette.canvas)
-            }
-        }
-        .task { library.loadIfNeeded() }
-    }
-
-    private var strengthCard: some View {
-        let data = points
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Strength progression").font(ForgeType.font(20, weight: .semibold))
-            if !strengthExercises.isEmpty {
-                Picker("Exercise", selection: $selectedExercise) {
-                    Text("First available").tag(UUID?.none)
-                    ForEach(strengthExercises, id: \.id) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .tint(PhonePalette.action)
-            }
-            if data.count < 2 {
-                Text("Log weight in two workouts for the same exercise to see a trend.")
-                    .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-            } else {
-                Text((data.last?.load ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " kg")
-                    .font(ForgeType.font(36, relativeTo: .largeTitle, weight: .bold))
-                Chart(data) { point in
-                    LineMark(x: .value("Workout date", point.date), y: .value("Heaviest set (kg)", point.load))
-                    PointMark(x: .value("Workout date", point.date), y: .value("Heaviest set (kg)", point.load))
-                }
-                .foregroundStyle(PhonePalette.action)
-                .frame(minHeight: 118)
-                .accessibilityLabel("Heaviest confirmed set per workout in kilograms")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-    }
-
 }
 
 struct ForgeScreenTitle: View {
@@ -943,6 +790,8 @@ private struct ForgeExercisePicker: View {
 
 struct ForgeWorkoutSummary: View {
     let workout: PhoneWorkoutSummary
+    var correctionStore: PhoneWorkoutStore? = nil
+    var back = "Today"
     let done: () -> Void
     @State private var trace = false
 
@@ -953,55 +802,50 @@ struct ForgeWorkoutSummary: View {
         let missing = planned - sets.count
         let volume = sets.filter { $0.kind != .warmUp }.reduce(0.0) { $0 + ($1.weight?.value(in: unit) ?? 0) * Double($1.reps) }
         let elapsed = max(0, Int((workout.session.endedAt ?? .now).timeIntervalSince(workout.session.startedAt) / 60))
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                ForgeScreenTitle("Session complete")
-                Text(missing > 0 ? "SAVED ON DEVICE · PARTIAL SESSION" : "SAVED ON DEVICE")
-                    .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(workout.title).font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    Text((workout.session.endedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " · \(elapsed) min")
-                        .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                }
-                HStack(spacing: 18) {
-                    metric(sets.count.formatted(), "Sets")
-                    metric(volume.formatted(.number.precision(.fractionLength(0...1))), "Volume · \(unit.rawValue)")
-                    metric(sets.reduce(0) { $0 + $1.reps }.formatted(), "Reps")
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
-                HStack {
-                    Text("Training Trace").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
-                    Spacer()
-                    Button("Replay ›") { trace = true }.foregroundStyle(PhonePalette.action)
-                }
-                if planned > 0 { ForgeSetStrip(count: planned, confirmed: sets.count) }
-                Text(missing > 0 ? "\(sets.count) confirmed · \(missing) planned sets skipped" :
-                        "\(workout.exercises.filter { !$0.sets.isEmpty }.count) exercises completed")
+        return ForgeScroll(spacing: 20) {
+            ForgePageHeader(title: "Session complete", back: back, goBack: done)
+            Text(missing > 0 ? "SAVED ON DEVICE · PARTIAL SESSION" : "SAVED ON DEVICE")
+                .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(workout.title).font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
+                Text((workout.session.endedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " · \(elapsed) min")
                     .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                if let notes = workout.notes, !notes.isEmpty {
-                    Divider()
-                    Text("Session notes").font(ForgeType.font(18, weight: .semibold))
-                    Text(notes).font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
-                }
-            }.padding(.horizontal, 24)
+            }
+            HStack(spacing: 18) {
+                metric(sets.count.formatted(), "Sets")
+                metric(volume.formatted(.number.precision(.fractionLength(0...1))), "Volume · \(unit.rawValue)")
+                metric(sets.reduce(0) { $0 + $1.reps }.formatted(), "Reps")
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(PhonePalette.surface, in: .rect(cornerRadius: 16))
+            HStack {
+                Text("Training Trace").font(ForgeType.font(22, relativeTo: .title2, weight: .semibold))
+                Spacer()
+                Button("Replay ›") { trace = true }.foregroundStyle(PhonePalette.action)
+            }
+            if planned > 0 { ForgeSetStrip(count: planned, confirmed: sets.count) }
+            Text(missing > 0 ? "\(sets.count) confirmed · \(missing) planned sets skipped" :
+                    "\(workout.exercises.filter { !$0.sets.isEmpty }.count) exercises completed")
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            if let correctionStore {
+                NavigationLink {
+                    PhoneWorkoutLogView(store: correctionStore, workoutID: workout.id)
+                        .toolbar(.visible, for: .navigationBar)
+                } label: {
+                    ForgeWorkoutRow(title: "Full workout log", detail: "Review or correct recorded sets")
+                }.buttonStyle(.plain).accessibilityIdentifier("summary.fullLog")
+            }
+            if let notes = workout.notes, !notes.isEmpty {
+                Divider()
+                Text("Session notes").font(ForgeType.font(18, weight: .semibold))
+                Text(notes).font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            }
         }
-        .background(PhonePalette.canvas.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $trace) {
-            List {
-                ForEach(workout.exercises) { exercise in
-                    Section(exercise.name) {
-                        ForEach(exercise.sets.filter(\.confirmed)) { set in
-                            Text("Set \(set.index) · \(set.reps) reps")
-                        }
-                    }
-                }
-            }.raydiunScreen().navigationTitle("Training Trace")
+            ForgeWorkoutTrace(workout: workout, store: correctionStore)
         }
-        .safeAreaInset(edge: .bottom) {
-            Button("Done", action: done).buttonStyle(ForgeActionStyle())
-                .padding(.horizontal, 24).padding(.bottom, 12).background(PhonePalette.canvas)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Done", action: done).buttonStyle(ForgeActionStyle()).forgeFooter()
         }
     }
 
@@ -1164,5 +1008,102 @@ private struct ForgeWorkoutAssistant: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
         }.background(PhonePalette.canvas.ignoresSafeArea())
+    }
+}
+
+private struct ForgeWorkoutTrace: View {
+    let workout: PhoneWorkoutSummary
+    let store: PhoneWorkoutStore?
+
+    private struct Entry: Identifiable {
+        let name: String
+        let record: SetRecord
+        var id: UUID { record.id }
+    }
+
+    private var entries: [Entry] {
+        let sets = workout.exercises.flatMap { exercise in
+            exercise.sets.filter(\.confirmed).map { Entry(name: exercise.name, record: $0) }
+        }
+        return sets.enumerated().sorted { a, b in
+            let first = a.element.record.endedAt
+            let second = b.element.record.endedAt
+            if let first, let second, first != second { return first < second }
+            if (first == nil) != (second == nil) { return first != nil }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+
+    var body: some View {
+        let sets = entries
+        ForgeScroll(spacing: 22) {
+            ForgePageHeader(title: "Training Trace", back: "Workout summary")
+            Text(workout.title + (workout.session.endedAt.map { " · \(elapsed(to: $0) / 60) min" } ?? ""))
+                .font(ForgeType.font(15)).foregroundStyle(PhonePalette.muted)
+            if !sets.isEmpty {
+                ForgeSetStrip(count: max(workout.plannedSetCount ?? sets.count, sets.count), confirmed: sets.count)
+            }
+            Text("SESSION TIMELINE")
+                .font(ForgeType.font(12, weight: .semibold)).foregroundStyle(PhonePalette.action)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                event("Workout started", detail: "Manual session", at: workout.session.startedAt)
+                ForEach(sets) { entry in
+                    event("\(entry.name) · Set \(entry.record.index)", detail: setDetail(entry.record), at: entry.record.endedAt)
+                }
+                event("Workout saved", detail: "\(sets.count) confirmed sets", at: workout.session.endedAt, last: true)
+            }
+            if sets.contains(where: { $0.record.endedAt == nil }) {
+                Text("Some sets have no recorded time.")
+                    .font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let store {
+                NavigationLink {
+                    PhoneWorkoutLogView(store: store, workoutID: workout.id)
+                        .toolbar(.visible, for: .navigationBar)
+                } label: {
+                    Text("View full workout log").font(ForgeType.font(17)).foregroundStyle(PhonePalette.onAction)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(PhonePalette.action, in: .rect(cornerRadius: 16))
+                }.buttonStyle(.plain).forgeFooter()
+            }
+        }
+    }
+
+    private func setDetail(_ set: SetRecord) -> String {
+        let reps = "\(set.reps) reps"
+        guard let weight = set.weight else { return reps }
+        let unit = weight.displayUnit
+        return "\(weight.value(in: unit).formatted()) \(unit.rawValue) × \(reps)"
+    }
+
+    private func event(_ title: String, detail: String, at date: Date?, last: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Color.clear.frame(width: 16).overlay(alignment: .top) {
+                if !last {
+                    Rectangle().fill(PhonePalette.line).frame(width: 2).padding(.top, 12)
+                }
+                Circle().fill(PhonePalette.action).frame(width: 12, height: 12).padding(.top, 6)
+            }.accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(ForgeType.font(16, weight: .semibold))
+                Text(detail).font(ForgeType.font(13)).foregroundStyle(PhonePalette.muted)
+            }.padding(.bottom, 18)
+            Spacer(minLength: 4)
+            if let date {
+                let seconds = elapsed(to: date)
+                Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                    .font(ForgeType.font(12)).foregroundStyle(PhonePalette.muted)
+                    .accessibilityLabel("\(seconds / 60) minutes, \(seconds % 60) seconds after start")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func elapsed(to date: Date) -> Int {
+        Int(max(0, date.timeIntervalSince(workout.session.startedAt)))
     }
 }

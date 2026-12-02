@@ -499,8 +499,14 @@ final class PhoneWorkoutStore {
         try commit(commandId, sessionId: workout.id, changes: changes, metadata: metadata)
     }
 
+    enum ImportExerciseMatch: Equatable {
+        case exercise(UUID)
+        case keepImportedName
+    }
+
     @discardableResult
-    func importHistory(_ file: PhoneHistoryImport, library: ExerciseLibrary) throws -> Int {
+    func importHistory(_ file: PhoneHistoryImport, library: ExerciseLibrary,
+                       exerciseMatches: [String: ImportExerciseMatch] = [:]) throws -> Int {
         guard loadError == nil else { throw StoreError.unavailable }
         let existing = Set(sessions.map(\.id))
         let additions = file.workouts.filter { !existing.contains($0.id) }
@@ -519,7 +525,16 @@ final class PhoneWorkoutStore {
                                          status: .finished, planSnapshotVersion: nil)
             var changes: [PhoneWorkoutChange] = [change(.sessionStarted(session: session), on: item.startedAt), .title(item.title)]
             for (index, exercise) in item.exercises.enumerated() {
-                let definition = catalog.first { $0.name.localizedCaseInsensitiveCompare(exercise.name) == .orderedSame }
+                let definition: ExerciseDefinition?
+                switch exerciseMatches[exercise.name] {
+                case let .exercise(id):
+                    guard let match = catalog.first(where: { $0.id == id }) else { throw CocoaError(.fileReadCorruptFile) }
+                    definition = match
+                case .keepImportedName:
+                    definition = nil
+                case nil:
+                    definition = catalog.first { $0.name.localizedCaseInsensitiveCompare(exercise.name) == .orderedSame }
+                }
                 let performance = ExercisePerformance(id: UUID(), sessionId: item.id, exerciseId: definition?.id,
                                                       positionObserved: index, labelSource: .manual, modelVersion: nil,
                                                       confidence: nil, startedAt: nil, endedAt: nil)
